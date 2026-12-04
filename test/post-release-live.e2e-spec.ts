@@ -35,6 +35,18 @@ describeLive('Live Production Endpoints (e2e)', () => {
         expect(response.text.replace(/^\uFEFF/, '').split('\r\n')[0]).toMatch(/^id,/);
     });
 
+    // Large pages only fit under the hosting platform's response size limit
+    // when compressed, so the deployed API must compress for clients that ask.
+    it('compresses responses for clients that accept gzip', async () => {
+        const response = await request(baseUrl)
+            .get(`/places?lat=${lat}&lng=${lng}&radius=1000&limit=20&format=geojson`)
+            .set('x-api-key', apiKey)
+            .set('Accept-Encoding', 'gzip');
+
+        expect(response.status).toBe(200);
+        expect(response.headers['content-encoding']).toBe('gzip');
+    });
+
     it('/addresses (GET) live', async () => {
         const response = await request(baseUrl)
             .get(`/addresses?${queryParams}`)
