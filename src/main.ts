@@ -6,6 +6,7 @@ import * as bodyParser from 'body-parser';
 import { SwaggerModule, SwaggerCustomOptions } from '@nestjs/swagger';
 import { buildOpenApiDocument } from './openapi/openapi.document';
 import { RouteNotFoundFilter } from './openapi/route-not-found.filter';
+import { responseCompression } from './common/compression';
 import { loadPlaceFieldManifest } from './places/place-fields';
 const helmet = require('helmet');
 
@@ -15,6 +16,7 @@ async function bootstrap() {
   // the BigQuery usage sink) flush before the instance stops.
   app.enableShutdownHooks();
   app.use(helmet());
+  app.use(responseCompression());
   app.use(bodyParser.json({ limit: '50mb' }));
   app.use(bodyParser.urlencoded({ limit: '50mb', extended: true }));
 
