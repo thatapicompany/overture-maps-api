@@ -4,7 +4,12 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { redisStore } from 'cache-manager-redis-yet';
 import { Storage, Bucket } from '@google-cloud/storage';
 import { CacheService } from './cache.service';
-import { CACHE_CONFIG, GCS_BUCKET, CacheConfig } from './cache.constants';
+import {
+  CACHE_CONFIG,
+  GCS_BUCKET,
+  CacheConfig,
+  DEFAULT_MEMORY_MAX_BYTES,
+} from './cache.constants';
 
 @Global()
 @Module({
@@ -30,11 +35,14 @@ import { CACHE_CONFIG, GCS_BUCKET, CacheConfig } from './cache.constants';
       inject: [ConfigService],
       useFactory: (configService: ConfigService): CacheConfig => ({
         redisUrl: configService.get<string>('REDIS_URL'),
-        maxObjectBytes: configService.get<number>(
-          'CACHE_MAX_OBJECT_BYTES',
-          1_000_000,
+        maxObjectBytes: Number(
+          configService.get<string>('CACHE_MAX_OBJECT_BYTES') ?? 1_000_000,
         ),
         gcsBucket: configService.get<string>('GCS_BUCKET'),
+        memoryMaxBytes: Number(
+          configService.get<string>('CACHE_MEMORY_MAX_BYTES') ??
+            DEFAULT_MEMORY_MAX_BYTES,
+        ),
       }),
     },
     {

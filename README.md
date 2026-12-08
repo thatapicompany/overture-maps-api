@@ -131,10 +131,11 @@ curl -H "x-api-key: DEMO-API-KEY" -X GET -G 'http://localhost:8080/places/brands
 The application uses a hybrid cache layer to reduce calls to external services.
 
 - `REDIS_URL` &mdash; optional Redis connection string (e.g. `redis://localhost:6379`).
-- `CACHE_MAX_OBJECT_BYTES` &mdash; maximum payload size (defaults to ~1&nbsp;MB). Objects larger than this spill to GCS.
+- `CACHE_MAX_OBJECT_BYTES` &mdash; largest result kept in Redis or in memory (defaults to ~1&nbsp;MB). Larger results go to GCS when `GCS_BUCKET` is set, and are not cached otherwise.
 - `GCS_BUCKET` &mdash; when set, large objects or instances without Redis are written to this bucket using the same cache interface. Ensure standard GCS authentication variables are configured.
-- When neither Redis nor `GCS_BUCKET` are configured, the in-memory store is used exclusively.
-- Cached entries currently have a default TTL of 3600 seconds (1 hour). GCS objects persist until explicitly deleted or lifecycle rules are applied.
+- `CACHE_MEMORY_MAX_BYTES` &mdash; without Redis, results are held in a least-recently-used in-memory store capped at this many serialized bytes (defaults to 64&nbsp;MB). The oldest entries are dropped to stay under it.
+- `CACHE_TTL_SECONDS` &mdash; how long a result stays cached (defaults to 86400, one day). GCS objects persist until explicitly deleted or lifecycle rules are applied.
+- On Cloud Run or any memory-limited container, set `NODE_OPTIONS=--max-old-space-size=<MiB>` to about three quarters of the container's memory. Node otherwise limits its heap to roughly half of it.
 
 
 #### Credits
