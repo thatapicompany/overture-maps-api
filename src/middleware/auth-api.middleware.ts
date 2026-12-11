@@ -7,6 +7,7 @@ import {
 import { Request, Response } from 'express';
 import { User } from '../decorators/authed-user.decorator';
 import { isPaidAccount } from './account-tier';
+import { KeyAuthCache, keyAuthCacheOptionsFromEnv } from './key-auth-cache';
 //import CacheService from '../cache/CacheService';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -31,6 +32,7 @@ export class AuthAPIMiddleware implements NestMiddleware {
 
   private logger = new Logger('AuthAPIMiddleware');
   private theAuthAPI: any;
+  private keyCache = new KeyAuthCache<User>(keyAuthCacheOptionsFromEnv());
 
   constructor() {
     if (process.env.AUTH_API_ACCESS_KEY && process.env.AUTH_API_ACCESS_KEY != "create-one-from-theauthapi.com") this.theAuthAPI = new TheAuthAPI(process.env.AUTH_API_ACCESS_KEY);
@@ -91,15 +93,14 @@ export class AuthAPIMiddleware implements NestMiddleware {
       // if theAuthAPI.com is integrated, check the key
       if (this.theAuthAPI) {
         const origin = (req.headers['origin'] as string) || (req.headers['referer'] as string);
-        const apiKey = await this.theAuthAPI.apiKeys.authenticateKey(apiKeyString, origin);
-        if (apiKey) {
-          const metaData = apiKey.customMetaData as any;
-          const userObj: User = {
-            isDemoAccount: metaData.isDemoAccount || false,
-            accountId: apiKey.customAccountId,
-            userId: apiKey.customUserId,
-            isPaidAccount: isPaidAccount(apiKey.customAccountId, metaData),
-          };
+        const cachedUser = await this.keyCache.lookup(
+          apiKeyString,
+          origin,
+          () => this.checkKey(apiKeyString, origin),
+          isUpstreamUnavailable,
+        );
+        if (cachedUser) {
+          const userObj: User = { ...cachedUser };
 
           //set to both req and locals for backwards compatibility
           req['user'] = req.res.locals['user'] = userObj;
@@ -146,6 +147,31 @@ export class AuthAPIMiddleware implements NestMiddleware {
     res.status(401).send('Unauthorized - check the spelling of your API Key');
     return;
   }
+
+  /** One call to TheAuthAPI. Null means the key is not valid; other failures throw. */
+  private async checkKey(apiKeyString: string, origin: string | undefined): Promise<User | null> {
+    try {
+      const apiKey = await this.theAuthAPI.apiKeys.authenticateKey(apiKeyString, origin);
+      if (!apiKey) return null;
+      const metaData = (apiKey.customMetaData || {}) as any;
+      return {
+        isDemoAccount: metaData.isDemoAccount || false,
+        accountId: apiKey.customAccountId,
+        userId: apiKey.customUserId,
+        isPaidAccount: isPaidAccount(apiKey.customAccountId, metaData),
+      };
+    } catch (error) {
+      if (getUpstreamStatus(error) === 404) return null;
+      throw error;
+    }
+  }
+}
+
+// TheAuthAPI could not give an answer about the key: rate limited, erroring
+// or unreachable. A recently confirmed key may still be trusted then.
+function isUpstreamUnavailable(error: unknown): boolean {
+  const status = getUpstreamStatus(error);
+  return status === undefined || status === 429 || status >= 500;
 }
 
 // The status may arrive as ApiResponseError.statusCode, or on an axios-shaped
