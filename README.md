@@ -126,6 +126,17 @@ curl -H "x-api-key: DEMO-API-KEY" -X GET -G 'http://localhost:8080/places/brands
 -d 'country=AU' -d 'categories=airlines,airline'
 ```
 
+### API key checks
+
+Keys are checked with [TheAuthAPI](https://theauthapi.com). Results are cached in memory per instance, keyed by a SHA-256 hash of the key and the request origin, so a burst of requests with one key makes a single call, and simultaneous requests share it.
+
+- `AUTH_CACHE_TTL_MS` &mdash; how long a key that authenticated is trusted before it is checked again (default 60000).
+- `AUTH_CACHE_NEGATIVE_TTL_MS` &mdash; how long a key that did not authenticate is remembered as invalid (default 15000).
+- `AUTH_CACHE_STALE_MS` &mdash; if TheAuthAPI is rate limiting, erroring or unreachable, a key confirmed within this window is still accepted (default 600000). A disallowed origin is never covered by this.
+- `AUTH_CACHE_MAX_ENTRIES` &mdash; entries kept per instance, least recently used dropped first (default 10000).
+
+A revoked key therefore stops working within `AUTH_CACHE_TTL_MS`, or within `AUTH_CACHE_STALE_MS` while TheAuthAPI is unavailable.
+
 ### Caching
 
 The application uses a hybrid cache layer to reduce calls to external services.

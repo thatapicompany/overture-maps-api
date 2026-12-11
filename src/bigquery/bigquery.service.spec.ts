@@ -4,6 +4,17 @@ import { join } from 'path';
 import { BigQueryService, foldName, foldNameSql, namePrefixTokenRange, normaliseNamePrefix } from './bigquery.service';
 import { Logger } from '@nestjs/common';
 
+// getPlaceColumns() reads the place table's schema from BigQuery. Unit tests
+// must not reach the network: with Google credentials on the machine the real
+// call can take longer than the test timeout. Tests that care about the
+// schema set their own value on the instance.
+beforeEach(() => {
+  jest.spyOn(BigQueryService.prototype, 'getPlaceColumns').mockResolvedValue(new Set(['categories']));
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
 describe('BigQueryService', () => {
   let service: BigQueryService;
 
