@@ -14,13 +14,14 @@ import { ApiStandardErrors, PAGINATION_HEADERS } from '../openapi/openapi.decora
 import { UseGuards } from '@nestjs/common';
 import { IsAuthenticatedGuard } from '../guards/is-authenticated.guard';
 import { DemoLocationGuard } from '../guards/demo-location.guard';
+import { FreeRowCapGuard } from '../guards/free-row-cap.guard';
 import { CountHeader } from '../decorators/count-header.decorator';
 
 @ApiTags('Buildings')
 @ApiSecurity('API_KEY') // Applies the API key security scheme defined in Swagger
 @ApiStandardErrors()
 @Controller('buildings')
-@UseGuards(IsAuthenticatedGuard, DemoLocationGuard)
+@UseGuards(IsAuthenticatedGuard, DemoLocationGuard, FreeRowCapGuard)
 export class BuildingsController {
 
   logger = new Logger('BuildingsController');

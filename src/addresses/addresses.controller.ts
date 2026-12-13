@@ -10,12 +10,13 @@ import { ApiStandardErrors, PAGINATION_HEADERS } from '../openapi/openapi.decora
 import { CountHeader } from '../decorators/count-header.decorator';
 import { IsAuthenticatedGuard } from '../guards/is-authenticated.guard';
 import { DemoLocationGuard } from '../guards/demo-location.guard';
+import { FreeRowCapGuard } from '../guards/free-row-cap.guard';
 
 @ApiTags('Addresses')
 @ApiSecurity('API_KEY')
 @ApiStandardErrors()
 @Controller('addresses')
-@UseGuards(IsAuthenticatedGuard, DemoLocationGuard)
+@UseGuards(IsAuthenticatedGuard, DemoLocationGuard, FreeRowCapGuard)
 export class AddressesController {
 
     logger = new Logger('AddressesController');
