@@ -29,6 +29,7 @@ import { loadEnrichmentAdapter } from '../data-adapters/loadEnrichmentAdapter';
 import { EnrichmentAdapter } from '../data-adapters/EnrichmentAdapter';
 import { BrandsEnrichmentService } from './brands-enrichment.service';
 import { ACCOUNT_URL, tagged } from '../common/links';
+import { FreeRowCapGuard } from '../guards/free-row-cap.guard';
 
 @ApiTags('Places')
 @ApiSecurity('API_KEY') // Applies the API key security scheme defined in Swagger
@@ -56,6 +57,7 @@ export class PlacesController {
   })
   @ApiQuery({type:GetPlacesDto})
   @ApiResponse({ status: 200, description: 'Return Places.' , type: PlaceResponseDto, isArray: true, headers: PAGINATION_HEADERS })
+  @UseGuards(FreeRowCapGuard)
   @CountHeader() 
   @ValidateLatLngUser()
   async getPlaces(@Query() query: GetPlacesDto, @AuthedUser() user: User) {
@@ -153,6 +155,7 @@ export class PlacesController {
   })
   @ApiQuery({type:GetPlacesWithBuildingsDto})
   @ApiResponse({ status: 200, description: 'Return Places with Buildings.' , type: PlaceResponseDto, isArray: true, headers: PAGINATION_HEADERS })
+  @UseGuards(FreeRowCapGuard)
   @CountHeader() 
   @ValidateLatLngUser()
   async getPlacesWithBuildings(@Query() query: GetPlacesWithBuildingsDto, @AuthedUser() user: User) {

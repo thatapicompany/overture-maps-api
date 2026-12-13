@@ -59,7 +59,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "schema": {
               "minimum": 1,
               "default": 100,
@@ -261,7 +261,7 @@
             }
           },
           {
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "required": false,
             "name": "limit",
             "in": "query",
@@ -575,7 +575,7 @@
             }
           },
           {
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "required": false,
             "name": "limit",
             "in": "query",
@@ -888,7 +888,7 @@
             }
           },
           {
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "required": false,
             "name": "limit",
             "in": "query",
@@ -1208,7 +1208,7 @@
             }
           },
           {
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "required": false,
             "name": "limit",
             "in": "query",
@@ -1415,7 +1415,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "schema": {
               "minimum": 1,
               "default": 100,
@@ -1620,7 +1620,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "schema": {
               "minimum": 1,
               "default": 100,
@@ -1825,7 +1825,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "schema": {
               "minimum": 1,
               "default": 100,
@@ -2030,7 +2030,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "schema": {
               "minimum": 1,
               "default": 100,

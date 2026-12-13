@@ -44,7 +44,7 @@ export class GetByLocationDto {
   radius?: number = 1000;
 
   @ApiPropertyOptional({
-    description: 'Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more.',
+    description: 'Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.',
     example: 10,
     minimum: 1,
     default: 100,
