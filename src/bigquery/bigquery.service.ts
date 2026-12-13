@@ -154,6 +154,42 @@ export const foldNameSql = (expr: string): string =>
 /** The prefix as the name_prefix predicate compares it: trimmed, single-spaced, folded. */
 export const normaliseNamePrefix = (prefix: string): string => foldName(prefix.trim().replace(/\s+/g, ' '));
 
+// A name lookup around a point is usually someone checking a business they
+// already know: from their own records, a form or a scraped listing. Those
+// names rarely match Overture's exactly. They carry a legal suffix ("Inc",
+// "LLC"), punctuation ("&", "-", ","), a word written joined or apart
+// ("Autoparts" against "Auto Parts", "JW" against "J W"), or the business's
+// short name where Overture has a longer one. So around a point `name` matches
+// a place whose name contains every word of the query, or whose words joined
+// together equal the query's, after folding (see foldName), dropping
+// apostrophes, treating any other punctuation as a space and leaving out the
+// words below. Country-level lookups keep the exact folded match: they read a
+// whole country, where "every word" would match far too much.
+export const NAME_NOISE_WORDS = ['inc', 'llc', 'ltd', 'limited', 'co', 'corp', 'corporation', 'company', 'plc', 'gmbh', 'sa', 'srl', 'pty', 'bv', 'ag', 'the', 'and'];
+
+// A business's map point is often a few hundred metres from the address its
+// owner gives, so a name lookup around a point searches at least this far,
+// whatever radius was asked for. Results come best name match first.
+export const NAME_LOOKUP_MIN_RADIUS = 1000;
+
+/**
+ * The words a name lookup compares: folded, apostrophes dropped, other
+ * punctuation as a space, noise words left out unless nothing else is left.
+ * nameWordsSql() must give the same words for the same text.
+ */
+export function nameWords(name: string): string[] {
+  const all = foldName(name)
+    .replace(/['’]/g, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  const kept = all.filter((w) => !NAME_NOISE_WORDS.includes(w));
+  return kept.length ? kept : all;
+}
+
+/** BigQuery SQL for the words of a name expression, as nameWords() gives them (noise words read from @name_noise). */
+export const nameWordsSql = (expr: string): string =>
+  `ARRAY(SELECT w FROM UNNEST(SPLIT(REGEXP_REPLACE(REGEXP_REPLACE(${foldNameSql(expr)}, r"['\\x{2019}]", ''), r'[^\\p{L}\\p{N}]+', ' '), ' ')) AS w WHERE w != '' AND w NOT IN UNNEST(@name_noise))`;
+
 /**
  * The name-token rows a normalised name_prefix can match. A match starts at the
  * beginning of the name or just after a space, which is where a token starts.
@@ -659,6 +695,11 @@ export class BigQueryService {
     const params: any = {};
     const hasCategoriesColumn = (await this.getPlaceColumns()).has('categories');
 
+    // A name lookup around a point searches at least NAME_LOOKUP_MIN_RADIUS
+    // and ranks by how well the name matches (see nameWords above).
+    const nameLookupNearby = !!name && hasCoords(latitude, longitude);
+    if (nameLookupNearby && radius < NAME_LOOKUP_MIN_RADIUS) radius = NAME_LOOKUP_MIN_RADIUS;
+
     // With lat/lng the geometry-clustered table prunes on ST_DWithin; without
     // them only the country-clustered mirror prunes. Pick the table first so
     // the FROM and the country/name predicates agree on which columns exist.
@@ -766,6 +807,13 @@ export class BigQueryService {
       // which table is being read (see placeSource()).
       whereClauses.push(placeSrc.nameSql);
       params.name = foldName(name);
+      if (nameLookupNearby) {
+        const words = nameWords(name);
+        params.name_words = words;
+        // No letters or digits at all: a compact value no place's words can join to.
+        params.name_compact = words.length ? words.join('') : params.name;
+        params.name_noise = NAME_NOISE_WORDS;
+      }
     }
 
     if (namePrefix) {
@@ -822,7 +870,9 @@ export class BigQueryService {
     // existing unpaginated behaviour.
     // Always deterministic: the id tiebreaker guarantees stable, disjoint
     // pages regardless of which page a client requests first.
-    if (hasCoords(latitude, longitude)) {
+    if (nameLookupNearby) {
+      queryParts.push(`ORDER BY ${BigQueryService.nameRankSql()}, ext_distance, id`);
+    } else if (hasCoords(latitude, longitude)) {
       queryParts.push(`ORDER BY ext_distance, id`);
     } else {
       queryParts.push(`ORDER BY id`);
@@ -1409,9 +1459,28 @@ LIMIT 1;`;
       // is a MAP<string,string> and comes through BigQuery as
       // STRUCT<key_value ARRAY<STRUCT<key,value>>>, so it is unnested via
       // .key_value rather than .list. UNNEST of a NULL array yields zero rows.
-      nameSql: `(${foldNameSql('names.primary')} = @name OR ${commonNameSql})`,
+      // Around a point the primary name also matches by its words (nameWords).
+      nameSql: hasLatLng
+        ? `(${foldNameSql('names.primary')} = @name OR ${commonNameSql} OR ${BigQueryService.nameWordsMatchSql()})`
+        : `(${foldNameSql('names.primary')} = @name OR ${commonNameSql})`,
       namePrefixSql: BigQueryService.namePrefixSql(foldNameSql('names.primary')),
     };
+  }
+
+  /**
+   * The primary name has every word of @name_words, or its words joined
+   * together equal @name_compact. Both come from nameWords(), so user input is
+   * always a parameter.
+   */
+  private static nameWordsMatchSql(): string {
+    const words = nameWordsSql('names.primary');
+    return `(ARRAY_TO_STRING(${words}, '') = @name_compact OR (SELECT LOGICAL_AND(qw IN UNNEST(${words})) FROM UNNEST(@name_words) AS qw))`;
+  }
+
+  /** Best name match first: the exact folded name, then the same words joined, then every word present. */
+  private static nameRankSql(): string {
+    const exact = `${foldNameSql('names.primary')} = @name`;
+    return `CASE WHEN ${exact} THEN 0 WHEN ARRAY_TO_STRING(${nameWordsSql('names.primary')}, '') = @name_compact THEN 1 ELSE 2 END`;
   }
 
   /**

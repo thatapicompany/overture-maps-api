@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { BigQueryService, foldName, foldNameSql, namePrefixTokenRange, normaliseNamePrefix } from './bigquery.service';
+import { BigQueryService, foldName, foldNameSql, NAME_LOOKUP_MIN_RADIUS, nameWords, namePrefixTokenRange, normaliseNamePrefix } from './bigquery.service';
 import { Logger } from '@nestjs/common';
 
 // getPlaceColumns() reads the place table's schema from BigQuery. Unit tests
@@ -161,6 +161,42 @@ describe('BigQueryService', () => {
       expect(sql).toContain('UNNEST(names.common.key_value)');
       expect(sql).toContain(`NORMALIZE(REGEXP_REPLACE(NORMALIZE(TRANSLATE(LOWER(common_name.value), 'øłđı', 'oldi'), NFD), r'[\\x{0300}-\\x{036f}]', ''), NFC) = @name`);
       expect(params.name).toBe('central park');
+    });
+
+    it('around a point, also matches the name by its words and ranks the best name match first', async () => {
+      const service = new BigQueryService();
+      service.runQuery = jest.fn().mockResolvedValue({ rows: [validRow], statistics: {} });
+      const spy = jest.spyOn(service, 'runQuery');
+      await service.getPlacesNearby(51.5074, -0.1278, 2000, undefined, undefined, undefined, undefined, undefined, 5, undefined, undefined, undefined, 0, undefined, 'Example Auto-Parts Ltd');
+      const sql = spy.mock.calls[0][0];
+      const params = spy.mock.calls[0][1];
+      expect(sql).toContain('= @name_compact');
+      expect(sql).toContain('FROM UNNEST(@name_words) AS qw');
+      expect(sql).toContain('NOT IN UNNEST(@name_noise)');
+      expect(sql).toMatch(/ORDER BY CASE WHEN .* THEN 0 WHEN .* THEN 1 ELSE 2 END, ext_distance, id/);
+      expect(params.name).toBe('example auto-parts ltd');
+      expect(params.name_words).toEqual(['example', 'auto', 'parts']);
+      expect(params.name_compact).toBe('exampleautoparts');
+      expect(params.radius).toBe(2000);
+      // The name is a parameter, never spliced into the SQL.
+      expect(sql).not.toContain('example');
+    });
+
+    it(`searches at least ${NAME_LOOKUP_MIN_RADIUS} m for a name lookup around a point`, async () => {
+      const service = new BigQueryService();
+      service.runQuery = jest.fn().mockResolvedValue({ rows: [validRow], statistics: {} });
+      const spy = jest.spyOn(service, 'runQuery');
+      await service.getPlacesNearby(51.5074, -0.1278, 150, undefined, undefined, undefined, undefined, undefined, 2, undefined, undefined, undefined, 0, undefined, 'Example Cafe');
+      expect(spy.mock.calls[0][1].radius).toBe(NAME_LOOKUP_MIN_RADIUS);
+    });
+
+    it('keeps the radius asked for when there is no name', async () => {
+      const service = new BigQueryService();
+      service.runQuery = jest.fn().mockResolvedValue({ rows: [validRow], statistics: {} });
+      const spy = jest.spyOn(service, 'runQuery');
+      await service.getPlacesNearby(51.5074, -0.1278, 150, undefined, undefined, undefined, undefined, undefined, 2);
+      expect(spy.mock.calls[0][1].radius).toBe(150);
+      expect(spy.mock.calls[0][0]).toContain('ORDER BY ext_distance, id');
     });
 
     it('adds no name clause when name is omitted', async () => {
@@ -542,6 +578,17 @@ describe('BigQueryService', () => {
       expect(sql).not.toContain('LOWER(names.primary)');
       expect(sql).toContain('UNNEST(names.common.key_value)');
       expect(sql).not.toContain('ST_DWithin');
+    });
+
+    it('keeps the exact name match for a country-level lookup: no word matching and no radius floor', async () => {
+      const service = stub();
+      await service.getPlacesNearby(undefined as any, undefined as any, 1000, undefined, undefined, 'GB', undefined, 0.6, 20, undefined, undefined, undefined, 0, undefined, 'The Example Cafe');
+      const sql = (service.runQuery as jest.Mock).mock.calls[0][0] as string;
+      const params = (service.runQuery as jest.Mock).mock.calls[0][1];
+      expect(sql).not.toContain('@name_words');
+      expect(sql).not.toContain('@name_compact');
+      expect(params.name_words).toBeUndefined();
+      expect(sql).toContain('ORDER BY id');
     });
 
     it('keeps the geometry table and raw-schema predicates when lat/lng are present, even with a country filter', async () => {
@@ -927,6 +974,21 @@ describe('BigQueryService bytes billed backstop', () => {
     const failing = { id: 'job-3', getQueryResults: jest.fn().mockRejectedValue(new Error('boom')), getMetadata: jest.fn() };
     const { service } = serviceWith(failing);
     await expect(service.runQuery('SELECT 1')).rejects.toThrow('boom');
+  });
+});
+
+describe('nameWords', () => {
+  it.each([
+    ['Example Auto Parts', ['example', 'auto', 'parts']],
+    ['EXAMPLE & SONS PLUMBING INC.', ['example', 'sons', 'plumbing']],
+    ["Example's Cafe", ['examples', 'cafe']],
+    ['Example’s Cafe', ['examples', 'cafe']],
+    ['Café Exämple, Ltd', ['cafe', 'example']],
+    ['G/K Example-Builders LLC', ['g', 'k', 'example', 'builders']],
+    ['The Company', ['the', 'company']],
+    ['  ', []],
+  ])('%s', (text, words) => {
+    expect(nameWords(text)).toEqual(words);
   });
 });
 
