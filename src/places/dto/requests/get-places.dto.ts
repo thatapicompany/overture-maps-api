@@ -74,7 +74,11 @@ export class GetPlacesDto extends GetByLocationDto {
 
   @ApiPropertyOptional({
     description:
-      'Filter by the place\'s own name: an additional filter on top of lat/lng/radius (or country) search, not a standalone text search. Exact match against names.primary or any localized value in names.common, ignoring case and accents ("cafe" matches "Café").',
+      'Filter by the place\'s own name: an additional filter on top of lat/lng/radius (or country) search, not a standalone text search. Ignores case and accents ("cafe" matches "Café"). ' +
+      'Around a point (lat/lng), a place matches when its name contains every word you give, or its words joined together equal yours, ignoring punctuation and legal suffixes such as Inc, LLC and Ltd ' +
+      '("Example Autoparts Ltd" matches "Example Auto Parts"; "Example" matches "Example Garage"). Results come best name match first, then nearest, and the search covers at least 1,000 m whatever radius you give, ' +
+      'because a business\'s map point is often a few hundred metres from its street address. ' +
+      'With country and no lat/lng, the whole name must match names.primary or a localized value in names.common.',
     example: 'Central Park',
   })
   @IsOptional()
