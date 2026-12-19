@@ -89,7 +89,11 @@ export class GetPlacesDto extends GetByLocationDto {
     description:
       'Partial-name search for type-ahead: matches places whose primary name starts with this text, or has a word that does ' +
       '(so "blue bo" and "bottle" both match "Blue Bottle Coffee"). Ignores case and accents ("sao" matches "São Paulo"), at least 2 characters. ' +
-      'Combine with lat/lng/radius and a small limit: results come nearest first.',
+      'Around a point (lat/lng) it also matches by words, ignoring punctuation: every word you have finished typing must be in the name, in any order, ' +
+      'and the last word only has to start one ("marios" matches "Mario\'s", "park ho" matches "Hotel Park"). ' +
+      'A last word that matches nothing, such as a town typed after the name, does not rule a place out once an earlier word matches. ' +
+      'Combine with lat/lng/radius and a small limit: results come best match first (the name or one of its words starting with the text as typed, then every word, then all but the last), then nearest. ' +
+      'With country and no lat/lng, only the name or one of its words starting with the text matches.',
     example: 'blue bo',
   })
   @IsOptional()

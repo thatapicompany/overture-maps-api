@@ -191,6 +191,25 @@ export const nameWordsSql = (expr: string): string =>
   `ARRAY(SELECT w FROM UNNEST(SPLIT(REGEXP_REPLACE(REGEXP_REPLACE(${foldNameSql(expr)}, r"['\\x{2019}]", ''), r'[^\\p{L}\\p{N}]+', ' '), ' ')) AS w WHERE w != '' AND w NOT IN UNNEST(@name_noise))`;
 
 /**
+ * The words of a type-ahead prefix around a point, compared like nameWords():
+ * folded, apostrophes dropped, other punctuation as a space. Every word but the
+ * last is complete, so it must be one of the name's words (noise words such as
+ * "the" are left out, as the name's words leave them out). The last word may be
+ * half typed, so it only has to start one of the name's words. People type a
+ * town or street after the name ("marios downtown"), so once at least one
+ * complete word matches, a last word that matches nothing does not exclude the
+ * place: it only ranks lower (see getPlacesNearby).
+ */
+export function namePrefixWords(prefix: string): { complete: string[]; last: string } {
+  const all = foldName(prefix)
+    .replace(/['’]/g, '')
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean);
+  const last = all.pop() ?? '';
+  return { complete: all.filter((w) => !NAME_NOISE_WORDS.includes(w)), last };
+}
+
+/**
  * The name-token rows a normalised name_prefix can match. A match starts at the
  * beginning of the name or just after a space, which is where a token starts.
  * With a space in the prefix its first word is a whole token, so that token must
@@ -698,6 +717,8 @@ export class BigQueryService {
     // A name lookup around a point searches at least NAME_LOOKUP_MIN_RADIUS
     // and ranks by how well the name matches (see nameWords above).
     const nameLookupNearby = !!name && hasCoords(latitude, longitude);
+    // Type-ahead around a point also matches by words, best match first (see namePrefixWords).
+    const namePrefixNearby = !!name_prefix && hasCoords(latitude, longitude);
     if (nameLookupNearby && radius < NAME_LOOKUP_MIN_RADIUS) radius = NAME_LOOKUP_MIN_RADIUS;
 
     // With lat/lng the geometry-clustered table prunes on ST_DWithin; without
@@ -774,7 +795,13 @@ export class BigQueryService {
 
     // Base query and distance calculation if latitude and longitude are provided
     queryParts.push(`-- Overture Maps API: Get places nearby \n`);
-    queryParts.push(`SELECT *, COUNT(*) OVER() AS total_count`);
+    if (namePrefixNearby) {
+      // Counts only the rows QUALIFY keeps (see below).
+      const rank = BigQueryService.namePrefixRankSql();
+      queryParts.push(`SELECT *, IF(MIN(${rank}) OVER() = 2, COUNT(*) OVER(), COUNTIF(${rank} < 2) OVER()) AS total_count`);
+    } else {
+      queryParts.push(`SELECT *, COUNT(*) OVER() AS total_count`);
+    }
 
     if (hasCoords(latitude, longitude)) {
       queryParts.push(`, ST_Distance(geometry, ST_GeogPoint(@longitude, @latitude)) AS ext_distance`);
@@ -819,6 +846,14 @@ export class BigQueryService {
     if (namePrefix) {
       whereClauses.push(placeSrc.namePrefixSql);
       params.name_prefix = namePrefix;
+      if (namePrefixNearby) {
+        const { complete, last } = namePrefixWords(name_prefix!);
+        // BigQuery cannot type an empty array parameter, so no complete words is sent as [''].
+        params.name_prefix_words = complete.length ? complete : [''];
+        params.name_prefix_has_words = complete.length > 0;
+        params.name_prefix_last = last;
+        params.name_noise = NAME_NOISE_WORDS;
+      }
     }
 
     if (country) {
@@ -864,6 +899,14 @@ export class BigQueryService {
       queryParts.push(`WHERE ${whereClauses.join(' AND ')}`);
     }
 
+    // A type-ahead place that skips the last word ("marios down" finding
+    // Mario's) is only a fallback: it is kept when nothing matches every
+    // word, so "la casa" lists La Casa and not every place whose name has "la".
+    if (namePrefixNearby) {
+      const rank = BigQueryService.namePrefixRankSql();
+      queryParts.push(`QUALIFY ${rank} < 2 OR MIN(${rank}) OVER() = 2`);
+    }
+
     // Order by distance if latitude and longitude are provided; the id
     // tiebreaker (and the id-only ordering for country queries) is applied
     // only when paginating, so pages are deterministic without changing
@@ -872,6 +915,8 @@ export class BigQueryService {
     // pages regardless of which page a client requests first.
     if (nameLookupNearby) {
       queryParts.push(`ORDER BY ${BigQueryService.nameRankSql()}, ext_distance, id`);
+    } else if (namePrefixNearby) {
+      queryParts.push(`ORDER BY ${BigQueryService.namePrefixRankSql()}, ext_distance, id`);
     } else if (hasCoords(latitude, longitude)) {
       queryParts.push(`ORDER BY ext_distance, id`);
     } else {
@@ -1463,8 +1508,31 @@ LIMIT 1;`;
       nameSql: hasLatLng
         ? `(${foldNameSql('names.primary')} = @name OR ${commonNameSql} OR ${BigQueryService.nameWordsMatchSql()})`
         : `(${foldNameSql('names.primary')} = @name OR ${commonNameSql})`,
-      namePrefixSql: BigQueryService.namePrefixSql(foldNameSql('names.primary')),
+      // Around a point the primary name also matches by its words (namePrefixWords).
+      namePrefixSql: hasLatLng
+        ? `(${BigQueryService.namePrefixSql(foldNameSql('names.primary'))} OR ${BigQueryService.namePrefixWordsMatchSql()})`
+        : BigQueryService.namePrefixSql(foldNameSql('names.primary')),
     };
+  }
+
+  /**
+   * Type-ahead by words: every complete word of the prefix is one of the name's
+   * words, and the last (half-typed) word starts one of them. The last word may
+   * miss when at least one complete word matched. All values are parameters.
+   */
+  private static namePrefixWordsMatchSql(): string {
+    const words = nameWordsSql('names.primary');
+    return `((SELECT LOGICAL_AND(qw = '' OR qw IN UNNEST(${words})) FROM UNNEST(@name_prefix_words) AS qw) AND (@name_prefix_has_words OR ${BigQueryService.namePrefixLastMatchSql()}))`;
+  }
+
+  /** The prefix's last word starts one of the name's words. */
+  private static namePrefixLastMatchSql(): string {
+    return `(@name_prefix_last != '' AND EXISTS (SELECT 1 FROM UNNEST(${nameWordsSql('names.primary')}) AS nw WHERE STARTS_WITH(nw, @name_prefix_last)))`;
+  }
+
+  /** Best type-ahead match first: the name or a word starts with the prefix as typed, then every word matches, then the last word was left out. */
+  private static namePrefixRankSql(): string {
+    return `CASE WHEN ${BigQueryService.namePrefixSql(foldNameSql('names.primary'))} THEN 0 WHEN ${BigQueryService.namePrefixLastMatchSql()} THEN 1 ELSE 2 END`;
   }
 
   /**
