@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { BigQueryService, foldName, foldNameSql, NAME_LOOKUP_MIN_RADIUS, nameWords, namePrefixTokenRange, normaliseNamePrefix } from './bigquery.service';
+import { BigQueryService, foldName, foldNameSql, NAME_LOOKUP_MIN_RADIUS, nameWords, namePrefixTokenRange, namePrefixWords, normaliseNamePrefix } from './bigquery.service';
 import { Logger } from '@nestjs/common';
 
 // getPlaceColumns() reads the place table's schema from BigQuery. Unit tests
@@ -217,10 +217,39 @@ describe('BigQueryService', () => {
       const params = spy.mock.calls[0][1];
       expect(sql).toContain(`STARTS_WITH(NORMALIZE(REGEXP_REPLACE(NORMALIZE(TRANSLATE(LOWER(names.primary), 'øłđı', 'oldi'), NFD), r'[\\x{0300}-\\x{036f}]', ''), NFC), @name_prefix)`);
       expect(sql).toContain(`STRPOS(NORMALIZE(REGEXP_REPLACE(NORMALIZE(TRANSLATE(LOWER(names.primary), 'øłđı', 'oldi'), NFD), r'[\\x{0300}-\\x{036f}]', ''), NFC), CONCAT(' ', @name_prefix)) > 0`);
-      expect(sql).toContain('ORDER BY ext_distance, id');
+      expect(sql).toContain('ORDER BY CASE WHEN (STARTS_WITH(');
+      expect(sql).toContain('ext_distance, id');
       expect(params.name_prefix).toBe('the example');
+      // Around a point it also matches by words: "the" is a noise word, so only the half-typed last word is left.
+      expect(sql).toContain('UNNEST(@name_prefix_words)');
+      expect(sql).toContain('STARTS_WITH(nw, @name_prefix_last)');
+      expect(params).toMatchObject({ name_prefix_words: [''], name_prefix_has_words: false, name_prefix_last: 'example' });
+      // A place that skips the last word only comes back when nothing matches every word, and the count follows.
+      expect(sql).toContain('QUALIFY CASE WHEN');
+      expect(sql).toContain('OVER() = 2, COUNT(*) OVER(), COUNTIF(');
       // The prefix is a parameter, never spliced into the SQL.
       expect(sql).not.toContain('the example');
+    });
+
+    it('sends the finished words and the half-typed last word of name_prefix as parameters', async () => {
+      const service = new BigQueryService();
+      service.runQuery = jest.fn().mockResolvedValue({ rows: [validRow], statistics: {} });
+      const spy = jest.spyOn(service, 'runQuery');
+      await service.getPlacesNearby(53.74, -0.34, 25000, undefined, undefined, undefined, undefined, undefined, 10, undefined, undefined, undefined, 0, undefined, undefined, "Example's Garage, Sou");
+      const sql = spy.mock.calls[0][0];
+      const params = spy.mock.calls[0][1];
+      expect(params).toMatchObject({ name_prefix_words: ['examples', 'garage'], name_prefix_has_words: true, name_prefix_last: 'sou' });
+      expect(sql).not.toContain('examples');
+      expect(sql).not.toContain('sou');
+    });
+
+    it('keeps country-level name_prefix to the start of the name or a word', async () => {
+      const service = new BigQueryService();
+      service.runQuery = jest.fn().mockResolvedValue({ rows: [validRow], statistics: {} });
+      const spy = jest.spyOn(service, 'runQuery');
+      await service.getPlacesNearby(undefined as any, undefined as any, undefined, undefined, undefined, 'GB', undefined, undefined, 10, undefined, undefined, undefined, 0, undefined, undefined, 'example gar');
+      expect(spy.mock.calls[0][0]).not.toContain('@name_prefix_words');
+      expect(spy.mock.calls[0][1].name_prefix_words).toBeUndefined();
     });
 
     it('adds no prefix clause when name_prefix is omitted', async () => {
@@ -1053,5 +1082,23 @@ describe('namePrefixTokenRange', () => {
 
   it('needs the first word whole when there is more than one', () => {
     expect(namePrefixTokenRange('blue bo')).toEqual({ token: 'blue' });
+  });
+});
+
+describe('namePrefixWords', () => {
+  it('folds, drops apostrophes and splits on punctuation, leaving the last word half typed', () => {
+    expect(namePrefixWords('marios')).toEqual({ complete: [], last: 'marios' });
+    expect(namePrefixWords("Mario's Dow")).toEqual({ complete: ['marios'], last: 'dow' });
+    expect(namePrefixWords('park hotel')).toEqual({ complete: ['park'], last: 'hotel' });
+    expect(namePrefixWords('Café-Bar Ro')).toEqual({ complete: ['cafe', 'bar'], last: 'ro' });
+  });
+
+  it('leaves noise words out of the finished words but keeps a half-typed last word', () => {
+    expect(namePrefixWords('the example')).toEqual({ complete: [], last: 'example' });
+    expect(namePrefixWords('example co')).toEqual({ complete: ['example'], last: 'co' });
+  });
+
+  it('gives nothing for punctuation alone', () => {
+    expect(namePrefixWords('--')).toEqual({ complete: [], last: '' });
   });
 });
