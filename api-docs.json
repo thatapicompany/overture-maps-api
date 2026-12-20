@@ -2494,6 +2494,18 @@
           "num_floors": {
             "type": "number",
             "description": "Number of floors"
+          },
+          "ext_footprint_area_m2": {
+            "type": "number",
+            "description": "Ground area the building outline covers, in square metres, computed from its geometry. Footprint, not floor area: multiply by num_floors for a rough gross floor area where floors are known. Null when the geometry is not a polygon.",
+            "example": 142.6,
+            "nullable": true
+          },
+          "ext_footprint_area_sqft": {
+            "type": "number",
+            "description": "The footprint area in square feet, rounded to a whole number.",
+            "example": 1535,
+            "nullable": true
           }
         }
       },

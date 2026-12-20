@@ -81,7 +81,8 @@ export class PlacesService {
 
         const { lat, lng, radius, country, min_confidence, brand_wikidata,brand_name,categories,limit, page = 0, match_nearest_building, operating_status, taxonomy} = query;
 
-        const cacheKey = buildCacheKey('get-places-with-building', { lat, lng, radius, country, min_confidence, brand_wikidata, brand_name, categories, limit, match_nearest_building, operating_status, taxonomy, page: page > 0 ? page : undefined });
+        // v2: ext_building carries ext_footprint_area_*; entries cached before it lack them.
+        const cacheKey = buildCacheKey('get-places-with-building-v2', { lat, lng, radius, country, min_confidence, brand_wikidata, brand_name, categories, limit, match_nearest_building, operating_status, taxonomy, page: page > 0 ? page : undefined });
         let cached = await this.cacheService.get<any>(cacheKey);
         if (Array.isArray(cached)) {
           cached = { results: cached, totalCount: cached.length };

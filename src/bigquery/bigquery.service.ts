@@ -605,6 +605,7 @@ export class BigQueryService {
         SELECT
           id AS building_id,
           geometry AS building_geometry,
+          ST_Area(geometry) AS building_area_m2,
           ST_Distance(geometry, ST_GeogPoint(@longitude, @latitude)) AS building_distance
         FROM
           \`${nearest.table}\`
@@ -619,6 +620,7 @@ export class BigQueryService {
           p.*,
           b.building_id as building_id,
           b.building_geometry AS building_geometry,
+          b.building_area_m2 AS building_area_m2,
           ST_Distance(p.geometry, b.building_geometry) AS distance_to_nearest_building,
           ROW_NUMBER() OVER (PARTITION BY p.id ORDER BY ST_Distance(p.geometry, b.building_geometry)) AS distance_rank
         FROM
@@ -651,6 +653,7 @@ export class BigQueryService {
         p.*,
         b.id as building_id,
         b.geometry AS building_geometry,
+        ST_Area(b.geometry) AS building_area_m2,
         0 as distance_to_nearest_building,
         COUNT(*) OVER() AS total_count
       FROM
@@ -959,6 +962,7 @@ export class BigQueryService {
 SELECT
   *, COUNT(*) OVER() AS total_count
  ,ST_Distance(geometry, ST_GeogPoint(@longitude, @latitude)) AS ext_distance
+ ,ST_Area(geometry) AS footprint_area_m2
 FROM
   \`${source.table}\` AS s
 WHERE ${source.cellSql}ST_WITHIN(s.geometry, ST_Buffer(ST_GeogPoint(@longitude, @latitude), @radius)) and ST_DWithin(geometry, ST_GeogPoint(@longitude, @latitude), @radius)`);
