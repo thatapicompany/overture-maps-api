@@ -323,6 +323,56 @@ describe('BigQueryService', () => {
     });
   });
 
+  describe('footprint area on building results', () => {
+    const buildingRow = {
+      id: 'b1',
+      geometry: { value: 'POLYGON((0 0,0.0001 0,0.0001 0.0001,0 0.0001,0 0))' },
+      bbox: { xmin: '0', xmax: '1', ymin: '0', ymax: '1' },
+      version: 'v1',
+      sources: { list: [] },
+      ext_distance: 3.2,
+      footprint_area_m2: 123.456,
+      total_count: 1,
+    };
+    const placeRow = {
+      id: '1',
+      geometry: { value: 'POINT(20 10)' },
+      bbox: { xmin: '0', xmax: '1', ymin: '0', ymax: '1' },
+      version: 'v1',
+      sources: { list: [] },
+      names: {},
+      categories: {},
+      confidence: 1,
+      addresses: [],
+      building_id: 'b1',
+      building_geometry: { value: 'POLYGON((0 0,1 0,1 1,0 1,0 0))' },
+      building_area_m2: 250,
+      distance_to_nearest_building: 0,
+    };
+
+    it('/buildings asks BigQuery for ST_Area and returns square metres and square feet', async () => {
+      const service = new BigQueryService();
+      service.runQuery = jest.fn().mockResolvedValue({ rows: [buildingRow], statistics: {} });
+      const spy = jest.spyOn(service, 'runQuery');
+      const result = await service.getBuildingsNearby(10, 20, 40, 5);
+      expect(spy.mock.calls[0][0]).toContain('ST_Area(geometry) AS footprint_area_m2');
+      expect(result.results[0].ext_footprint_area_m2).toBe(123.5);
+      expect(result.results[0].ext_footprint_area_sqft).toBe(1329);
+    });
+
+    it('/places/buildings carries the matched building\'s area, nearest and containing', async () => {
+      for (const nearest of [true, false]) {
+        const service = new BigQueryService();
+        service.runQuery = jest.fn().mockResolvedValue({ rows: [placeRow], statistics: {} });
+        const spy = jest.spyOn(service, 'runQuery');
+        const result = await service.getPlacesWithNearestBuilding(10, 20, 500, undefined, undefined, undefined, undefined, undefined, 5, nearest);
+        expect(spy.mock.calls[0][0]).toContain('AS building_area_m2');
+        expect(result.results[0].building.ext_footprint_area_m2).toBe(250);
+        expect(result.results[0].building.ext_footprint_area_sqft).toBe(2691);
+      }
+    });
+  });
+
   // Helper to expose bigQueryClient for testing
   class TestableBigQueryService extends BigQueryService {
     setBigQueryClient(client: any) {

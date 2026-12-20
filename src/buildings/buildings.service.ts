@@ -30,7 +30,8 @@ export class BuildingsService {
 
         // Check if cached results exist in File Cache. Key on data-affecting params
         // only (not presentation/format) so equivalent requests share one entry.
-        const cacheKey = buildCacheKey('get-buildings', { lat, lng, radius, limit, page: page > 0 ? page : undefined });
+        // v2: responses carry ext_footprint_area_*; entries cached before it lack them.
+        const cacheKey = buildCacheKey('get-buildings-v2', { lat, lng, radius, limit, page: page > 0 ? page : undefined });
         let cached: any = await this.cloudStorageCache.getJSON(cacheKey);
         // Entries cached before pagination shipped are plain arrays; wrap them.
         if (Array.isArray(cached)) {

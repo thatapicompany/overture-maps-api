@@ -30,6 +30,10 @@ export interface Building {
     roof_color: string;
     roof_height: number;
     ext_distance: number;
+    /** Ground area covered by the outline, square metres. Null without a polygon. */
+    ext_footprint_area_m2: number | null;
+    /** The same in square feet, rounded to a whole number. */
+    ext_footprint_area_sqft: number | null;
     theme: string;
     type: string;
 }

@@ -1,5 +1,6 @@
 import { Building } from "../../buildings/interfaces/building.interface"
 import { parsePolygonToGeoJSON, parseWKTToGeoJSON } from "../../utils/geojson"
+import { footprintArea } from "../../buildings/footprint-area"
 
 export const  parseBuildingRow = (row: any): Building => {
 
@@ -43,6 +44,7 @@ export const  parseBuildingRow = (row: any): Building => {
       roof_color: row.roof_color,
       roof_height: row.roof_height,
       ext_distance: parseFloat(row.ext_distance),
+      ...footprintArea(row.footprint_area_m2),
       // The BigQuery mirror has no theme/type columns; these are constants for this table.
       theme: 'buildings',
       type: 'building',

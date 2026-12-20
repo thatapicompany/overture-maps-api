@@ -1,4 +1,5 @@
 import { Place, PlaceWithBuilding, Taxonomy } from "../../places/interfaces/place.interface"
+import { footprintArea } from "../../buildings/footprint-area";
 import { parsePointToGeoJSON, parsePolygonToGeoJSON, parseWKTToGeoJSON } from "../../utils/geojson"
 import { extractExtraColumns } from "../../places/place-fields"
 
@@ -101,6 +102,7 @@ export const parsePlaceWithBuildingRow = (row: any): PlaceWithBuilding => {
         id: row.building_id,
         distance: parseFloat(row.distance_to_nearest_building),
         geometry: parseWKTToGeoJSON(row.building_geometry.value),
+        ...footprintArea(row.building_area_m2),
 
      }
     return {

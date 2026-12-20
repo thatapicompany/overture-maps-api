@@ -21,6 +21,18 @@ export class BuildingPropertiesDto {
   is_underground?: boolean;
   @ApiPropertyOptional({ description: 'Number of floors' })
   num_floors?: number;
+  @ApiPropertyOptional({
+    description: 'Ground area the building outline covers, in square metres, computed from its geometry. Footprint, not floor area: multiply by num_floors for a rough gross floor area where floors are known. Null when the geometry is not a polygon.',
+    example: 142.6,
+    nullable: true,
+  })
+  ext_footprint_area_m2?: number | null;
+  @ApiPropertyOptional({
+    description: 'The footprint area in square feet, rounded to a whole number.',
+    example: 1535,
+    nullable: true,
+  })
+  ext_footprint_area_sqft?: number | null;
 }
 
 export class BuildingDto {

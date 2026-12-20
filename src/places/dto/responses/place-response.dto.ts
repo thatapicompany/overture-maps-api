@@ -143,7 +143,10 @@ export class PlacePropertiesDto {
   ext_building?: {
     id:string;
     geometry:Point|Polygon|MultiPolygon;
-    distance:number
+    distance:number;
+    /** Footprint area of the building, square metres and square feet (src/buildings/footprint-area.ts). */
+    ext_footprint_area_m2?: number | null;
+    ext_footprint_area_sqft?: number | null;
   }
 
   @ApiPropertyOptional({
