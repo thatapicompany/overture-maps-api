@@ -41,6 +41,16 @@ export const PAGINATION_HEADERS = {
   'X-Total-Count': { description: 'Number of results in this response.', schema: { type: 'integer' } },
 };
 
+/** Sent when a category filter names some categories that don't exist (all unknown is a 400). */
+export const CATEGORY_FILTER_HEADERS = {
+  'X-Unknown-Categories': {
+    description:
+      'Comma-separated `categories` or `taxonomy` values that match no category and were ignored. ' +
+      'Only sent when the request also named a valid category; a request whose names are all unknown gets a 400 with suggestions.',
+    schema: { type: 'string' },
+  },
+};
+
 /**
  * The refusals any authenticated endpoint can return. Documented once here so
  * clients, SDK generators and AI tools know how to recover from each.

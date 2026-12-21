@@ -386,17 +386,17 @@
             }
           },
           {
-            "description": "Array of category names, provided as a comma-separated string. Matches the legacy Overture categories vocabulary and the newer taxonomy/basic_category vocabulary.",
+            "description": "Category names, comma-separated. Matches a place's primary taxonomy category or its basic_category, e.g. \"veterinarian\" or \"restaurant\". Use `taxonomy` to match a parent category and everything under it. A request whose names are all unknown gets a 400 that suggests the right names; unknown names alongside valid ones are ignored and listed in the X-Unknown-Categories header. GET /places/categories lists the names used in an area.",
             "required": false,
             "name": "categories",
             "in": "query",
             "schema": {
-              "example": "food,retail",
+              "example": "restaurant,cafe",
               "type": "string"
             }
           },
           {
-            "description": "Array of Overture taxonomy categories, provided as a comma-separated string. Matches the primary category or any ancestor in the taxonomy hierarchy, so e.g. \"food_and_drink\" matches every descendant category.",
+            "description": "Array of Overture taxonomy categories, provided as a comma-separated string. Matches the primary category or any ancestor in the taxonomy hierarchy, so e.g. \"food_and_drink\" matches every descendant category. Unknown names are handled as for `categories`.",
             "required": false,
             "name": "taxonomy",
             "in": "query",
@@ -462,6 +462,12 @@
                 "description": "Number of results in this response.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-Unknown-Categories": {
+                "description": "Comma-separated `categories` or `taxonomy` values that match no category and were ignored. Only sent when the request also named a valid category; a request whose names are all unknown gets a 400 with suggestions.",
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -700,17 +706,17 @@
             }
           },
           {
-            "description": "Array of category names, provided as a comma-separated string. Matches the legacy Overture categories vocabulary and the newer taxonomy/basic_category vocabulary.",
+            "description": "Category names, comma-separated. Matches a place's primary taxonomy category or its basic_category, e.g. \"veterinarian\" or \"restaurant\". Use `taxonomy` to match a parent category and everything under it. A request whose names are all unknown gets a 400 that suggests the right names; unknown names alongside valid ones are ignored and listed in the X-Unknown-Categories header. GET /places/categories lists the names used in an area.",
             "required": false,
             "name": "categories",
             "in": "query",
             "schema": {
-              "example": "food,retail",
+              "example": "restaurant,cafe",
               "type": "string"
             }
           },
           {
-            "description": "Array of Overture taxonomy categories, provided as a comma-separated string. Matches the primary category or any ancestor in the taxonomy hierarchy, so e.g. \"food_and_drink\" matches every descendant category.",
+            "description": "Array of Overture taxonomy categories, provided as a comma-separated string. Matches the primary category or any ancestor in the taxonomy hierarchy, so e.g. \"food_and_drink\" matches every descendant category. Unknown names are handled as for `categories`.",
             "required": false,
             "name": "taxonomy",
             "in": "query",
@@ -776,6 +782,12 @@
                 "description": "Number of results in this response.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-Unknown-Categories": {
+                "description": "Comma-separated `categories` or `taxonomy` values that match no category and were ignored. Only sent when the request also named a valid category; a request whose names are all unknown gets a 400 with suggestions.",
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -952,14 +964,14 @@
             }
           },
           {
-            "description": "Array of category names, provided as a comma-separated string.",
+            "description": "Category names, comma-separated, as for GET /places. A request whose names are all unknown gets a 400 that suggests the right names.",
             "required": false,
             "name": "categories",
             "in": "query",
             "schema": {
               "example": [
-                "food",
-                "retail"
+                "restaurant",
+                "cafe"
               ],
               "type": "string"
             }
@@ -991,6 +1003,12 @@
                 "description": "Number of results in this response.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "X-Unknown-Categories": {
+                "description": "Comma-separated `categories` or `taxonomy` values that match no category and were ignored. Only sent when the request also named a valid category; a request whose names are all unknown gets a 400 with suggestions.",
+                "schema": {
+                  "type": "string"
                 }
               }
             },

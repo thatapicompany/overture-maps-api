@@ -113,16 +113,16 @@ export class GetPlacesDto extends GetByLocationDto {
   min_confidence?: number = 0.5;
 
   @ApiPropertyOptional({
-    description: 'Array of category names, provided as a comma-separated string. Matches the legacy Overture categories vocabulary and the newer taxonomy/basic_category vocabulary.',
-    example: 'food,retail',
+    description: 'Category names, comma-separated. Matches a place\'s primary taxonomy category or its basic_category, e.g. "veterinarian" or "restaurant". Use `taxonomy` to match a parent category and everything under it. A request whose names are all unknown gets a 400 that suggests the right names; unknown names alongside valid ones are ignored and listed in the X-Unknown-Categories header. GET /places/categories lists the names used in an area.',
+    example: 'restaurant,cafe',
     type: String
   })
   @IsOptional()
-  @Transform((params) => String(params.value).split(',').map(String))
+  @Transform((params) => String(params.value).split(',').map((s) => s.trim()).filter(Boolean))
   categories?: string[];
 
   @ApiPropertyOptional({
-    description: 'Array of Overture taxonomy categories, provided as a comma-separated string. Matches the primary category or any ancestor in the taxonomy hierarchy, so e.g. "food_and_drink" matches every descendant category.',
+    description: 'Array of Overture taxonomy categories, provided as a comma-separated string. Matches the primary category or any ancestor in the taxonomy hierarchy, so e.g. "food_and_drink" matches every descendant category. Unknown names are handled as for `categories`.',
     example: 'food_and_drink',
     type: String
   })

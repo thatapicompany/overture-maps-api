@@ -1,5 +1,6 @@
 
-import { Controller, Get, HttpException, Logger, Query, UseGuards } from '@nestjs/common';
+import { Controller, Get, HttpException, Logger, Query, Res, UseGuards } from '@nestjs/common';
+import { Response } from 'express';
 import { requirePoint } from '../common/require-point';
 import { BigQueryService } from '../bigquery/bigquery.service';
 import { GcsService } from '../gcs/gcs.service';
@@ -9,7 +10,7 @@ import { GetBrandsDto } from './dto/requests/get-brands.dto';
 import { IsAuthenticatedGuard } from '../guards/is-authenticated.guard';
 import { GetCategoriesDto } from './dto/requests/get-categories.dto';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody , ApiQuery, ApiSecurity} from '@nestjs/swagger';
-import { ApiStandardErrors, PAGINATION_HEADERS } from '../openapi/openapi.decorators';
+import { ApiStandardErrors, CATEGORY_FILTER_HEADERS, PAGINATION_HEADERS } from '../openapi/openapi.decorators';
 import { BrandDto } from './dto/models/brand.dto';
 import { CountryResponseDto, toCountryResponseDto } from './dto/responses/country-response.dto';
 import { CategoryResponseDto, toCategoryResponseDto } from './dto/responses/category-response.dto';
@@ -30,6 +31,8 @@ import { EnrichmentAdapter } from '../data-adapters/EnrichmentAdapter';
 import { BrandsEnrichmentService } from './brands-enrichment.service';
 import { ACCOUNT_URL, tagged } from '../common/links';
 import { FreeRowCapGuard } from '../guards/free-row-cap.guard';
+import { CategoryVocabularyService } from './category-vocabulary.service';
+import { checkCategoryFilters, CategoryFilterQuery, UNKNOWN_CATEGORIES_HEADER } from './category-filter-check';
 
 @ApiTags('Places')
 @ApiSecurity('API_KEY') // Applies the API key security scheme defined in Swagger
@@ -45,7 +48,15 @@ export class PlacesController {
     private buildingsService: BuildingsService,
     private brandsEnrichment: BrandsEnrichmentService,
     private planLookup: PlanLookupService,
+    private categoryVocabulary: CategoryVocabularyService,
   ) {}
+
+  /** 400 for a category filter that can only match nothing; a header naming unknown names otherwise. */
+  private async checkCategories(query: CategoryFilterQuery, res?: Response): Promise<void> {
+    if (!query.categories?.length && !query.taxonomy?.length) return;
+    const legacyCategories = query.categories?.length ? await this.placesService.hasLegacyCategoriesColumn() : false;
+    checkCategoryFilters(query, this.categoryVocabulary.get(), { legacyCategories }, (name, value) => res?.setHeader(name, value));
+  }
 
   private enrichmentAdapter: EnrichmentAdapter = loadEnrichmentAdapter();
 
@@ -56,11 +67,13 @@ export class PlacesController {
     description: "Find points of interest near a point, or across a country on paid plans. Best query: `lat` + `lng` + `radius` (metres) with optional `categories`, `taxonomy`, `brand_name` or `name_prefix`. Country-level searches (`country` with no lat/lng) need a paid plan and a narrowing filter. Get valid category values from `GET /places/categories`. Page with `limit` and `page` and read the total from the `Pagination-Count` header. `enrichment_fields=brand` adds Wikidata brand details. The demo key is limited to small lat/lng searches.",
   })
   @ApiQuery({type:GetPlacesDto})
-  @ApiResponse({ status: 200, description: 'Return Places.' , type: PlaceResponseDto, isArray: true, headers: PAGINATION_HEADERS })
+  @ApiResponse({ status: 200, description: 'Return Places.' , type: PlaceResponseDto, isArray: true, headers: { ...PAGINATION_HEADERS, ...CATEGORY_FILTER_HEADERS } })
   @UseGuards(FreeRowCapGuard)
   @CountHeader() 
   @ValidateLatLngUser()
-  async getPlaces(@Query() query: GetPlacesDto, @AuthedUser() user: User) {
+  async getPlaces(@Query() query: GetPlacesDto, @AuthedUser() user: User, @Res({ passthrough: true }) res?: Response) {
+
+    await this.checkCategories(query, res);
 
     // Cost guardrails (etl/cost-controls.md).
     // Every /places call reads the place table, so block the shapes that read
@@ -154,12 +167,13 @@ export class PlacesController {
     description: "Same filters as `GET /places`, and each place also carries the footprint of the building it sits in. Use it when you need the shape or size of the premises, for example for site analysis or rooftop mapping. Slower than `/places`, so keep the radius small.",
   })
   @ApiQuery({type:GetPlacesWithBuildingsDto})
-  @ApiResponse({ status: 200, description: 'Return Places with Buildings.' , type: PlaceResponseDto, isArray: true, headers: PAGINATION_HEADERS })
+  @ApiResponse({ status: 200, description: 'Return Places with Buildings.' , type: PlaceResponseDto, isArray: true, headers: { ...PAGINATION_HEADERS, ...CATEGORY_FILTER_HEADERS } })
   @UseGuards(FreeRowCapGuard)
   @CountHeader() 
   @ValidateLatLngUser()
-  async getPlacesWithBuildings(@Query() query: GetPlacesWithBuildingsDto, @AuthedUser() user: User) {
+  async getPlacesWithBuildings(@Query() query: GetPlacesWithBuildingsDto, @AuthedUser() user: User, @Res({ passthrough: true }) res?: Response) {
     requirePoint(query, '/places/buildings');
+    await this.checkCategories(query, res);
 
     if(query.match_nearest_building!==true) {
       throw new HttpException("match_nearest_building must be true in the Demo API to get building shapes due to cost reasons", 400);
@@ -185,11 +199,13 @@ export class PlacesController {
     summary: "List brands",
     description: "List brands (chains) with how many places each has, for a country or a lat/lng area. Use it to find the exact `brand_name` or `brand_wikidata` value to pass to `GET /places`, for example to map every location of a retail chain.",
   })
-    @ApiResponse({ status: 200, description: 'Return all Brands, along with a count of all Places for each.' , type: BrandDto, isArray: true, headers: PAGINATION_HEADERS })
+    @ApiResponse({ status: 200, description: 'Return all Brands, along with a count of all Places for each.' , type: BrandDto, isArray: true, headers: { ...PAGINATION_HEADERS, ...CATEGORY_FILTER_HEADERS } })
     @ApiQuery({type:GetBrandsDto})
     @CountHeader() 
     @ValidateLatLngUser()
-    async getBrands(@Query() query: GetBrandsDto, @AuthedUser() user: User) {
+    async getBrands(@Query() query: GetBrandsDto, @AuthedUser() user: User, @Res({ passthrough: true }) res?: Response) {
+
+      await this.checkCategories(query, res);
 
       return await this.placesService.getBrands(query);
 

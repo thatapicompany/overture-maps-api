@@ -50,6 +50,11 @@ export class PlacesService {
         }
         return dto;
     }
+    /** True while the place table still has the pre-taxonomy `categories` column (or its schema can't be read). */
+    async hasLegacyCategoriesColumn(): Promise<boolean> {
+        return (await this.bigQueryService.getPlaceColumns()).has('categories');
+    }
+
     async getPlaces(query: GetPlacesDto):Promise<{ results: Place[]; totalCount: number }> {
 
         const { lat, lng, radius,  country, min_confidence, brand_wikidata,brand_name,categories,limit, page = 0, source, operating_status, taxonomy, has_contact, name, name_prefix } = query;

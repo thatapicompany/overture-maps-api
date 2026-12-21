@@ -23,6 +23,7 @@
     "etl:divisions-search-index": "ts-node etl/build-divisions-search-index.ts",
     "etl:check-bq-schema-drift": "ts-node etl/check-bq-schema-drift.ts",
     "etl:brands-enrichment": "ts-node etl/build-brands-enrichment.ts",
+    "etl:category-vocabulary": "ts-node etl/build-category-vocabulary.ts",
     "openapi:export": "ts-node scripts/export-openapi.ts"
   },
   "dependencies": {
