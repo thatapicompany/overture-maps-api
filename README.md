@@ -123,7 +123,7 @@ To get the Categories or Brands filtered by Category for a Country
 curl -H "x-api-key: DEMO-API-KEY" -X GET -G 'http://localhost:8080/places/categories' \
 -d 'country=AU'
 curl -H "x-api-key: DEMO-API-KEY" -X GET -G 'http://localhost:8080/places/brands' \
--d 'country=AU' -d 'categories=airlines,airline'
+-d 'country=AU' -d 'categories=airline,airport'
 ```
 
 ### API key checks

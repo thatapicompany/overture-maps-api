@@ -56,3 +56,22 @@ jobs:
             --location=US \
             --use_legacy_sql=false \
             < etl/build-place-name-tokens.sql
+
+      # The category names the API checks filters against
+      # (etl/build-category-vocabulary.ts), from the same mirror. The API
+      # picks the new copy up from GCS within a day. The auth step above
+      # exports GOOGLE_APPLICATION_CREDENTIALS for the Node clients.
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: npm install
+        run: npm ci
+
+      - name: Rebuild category vocabulary
+        env:
+          BIGQUERY_PROJECT_ID: ${{ secrets.BIGQUERY_PROJECT_ID }}
+          GCS_BUCKET_NAME: ${{ secrets.GCS_BUCKET_NAME }}
+        run: npm run etl:category-vocabulary

@@ -17,7 +17,7 @@ describe('PlacesController enrichment merge', () => {
     const placesService = { getPlaces: jest.fn().mockResolvedValue({ results: [samplePlace], totalCount: 1 }) } as unknown as PlacesService;
     // Radius query: the paid-plan lookup must never be consulted.
     const planLookup = { getPlanStatus: jest.fn(() => { throw new Error('plan lookup must not run for radius queries'); }) } as any;
-    const controller = new PlacesController(placesService, {} as BuildingsService, { isReady: () => false, get: () => undefined } as any, planLookup);
+    const controller = new PlacesController(placesService, {} as BuildingsService, { isReady: () => false, get: () => undefined } as any, planLookup, { get: () => undefined } as any);
     controller['enrichmentAdapter'] = {
       fetchEnrichmentByIds: async () => ({ '1': { foo: 'bar' } }),
       supportedFields: async () => [],

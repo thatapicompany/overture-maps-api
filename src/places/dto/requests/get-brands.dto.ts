@@ -6,12 +6,12 @@ import { GetByLocationDto } from '../../../common/dto/requests/get-by-location.d
 export class GetBrandsDto extends GetByLocationDto{
 
   @ApiPropertyOptional({
-    description: 'Array of category names, provided as a comma-separated string.',
-    example: ['food', 'retail'],
+    description: 'Category names, comma-separated, as for GET /places. A request whose names are all unknown gets a 400 that suggests the right names.',
+    example: ['restaurant', 'cafe'],
     type: [String],
   })
   @IsOptional()
-  @Transform(({ value }) => String(value).split(','))
+  @Transform(({ value }) => String(value).split(',').map((s) => s.trim()).filter(Boolean))
   @IsString({ each: true })
   categories?: string[]; // Array of category names
 }
