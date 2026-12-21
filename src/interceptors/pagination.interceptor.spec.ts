@@ -1,5 +1,5 @@
 import { of } from 'rxjs';
-import { PaginationInterceptor } from './pagination.interceptor';
+import { PaginationInterceptor, paginationHint } from './pagination.interceptor';
 
 const makeContext = (query: any = {}) => {
   const headers: Record<string, string> = {};
@@ -99,5 +99,47 @@ describe('PaginationInterceptor', () => {
       expect(headers['X-Total-Count']).toBeUndefined();
       done();
     });
+  });
+});
+
+describe('pagination links and hints', () => {
+  const interceptor = new PaginationInterceptor();
+  const run = (envelope: any, request: any, responseExtras: any = {}) => {
+    const headers: Record<string, string> = {};
+    const response = { set: (k: string, v: string) => { headers[k] = v; }, ...responseExtras };
+    const context: any = { switchToHttp: () => ({ getResponse: () => response, getRequest: () => request }) };
+    let body: any;
+    interceptor.intercept(context, { handle: () => of(envelope) } as any).subscribe((b) => (body = b));
+    return { headers, body };
+  };
+
+  it('links the next page with the same query', () => {
+    const { headers } = run(
+      { results: [], totalCount: 250, page: 0, limit: 100 },
+      { query: {}, originalUrl: '/addresses?lat=1&lng=2&limit=100' },
+    );
+    expect(headers.Link).toBe('</addresses?lat=1&lng=2&limit=100&page=1>; rel="next"');
+  });
+
+  it('replaces an existing page and stops at the last page', () => {
+    expect(run({ results: [], totalCount: 250, page: 1, limit: 100 }, { query: {}, originalUrl: '/places?page=1&limit=100' }).headers.Link)
+      .toBe('</places?page=2&limit=100>; rel="next"');
+    expect(run({ results: [], totalCount: 250, page: 2, limit: 100 }, { query: {}, originalUrl: '/places?page=2&limit=100' }).headers.Link)
+      .toBeUndefined();
+  });
+
+  it('hints at bigger pages when everything would take more than 10 requests', () => {
+    const { headers } = run({ results: [], totalCount: 103_500, page: 0, limit: 100 }, { query: {}, originalUrl: '/addresses?limit=100' });
+    expect(headers['X-Pagination-Hint']).toBe('1035 pages at limit=100; 5 at limit=25000. Each page counts as a request.');
+  });
+
+  it('gives no hint for small results, the largest page size, Free row caps or demo keys', () => {
+    expect(paginationHint(900, 100, false)).toBeUndefined();
+    expect(paginationHint(1_000_000, 25000, false)).toBeUndefined();
+    expect(paginationHint(1_000_000, 100, true)).toBeUndefined();
+    const free = run({ results: [], totalCount: 50_000, page: 0, limit: 100 }, { query: {}, originalUrl: '/places' }, { getHeader: (k: string) => (k === 'X-Plan-Row-Limit' ? '100' : undefined) });
+    expect(free.headers['X-Pagination-Hint']).toBeUndefined();
+    const demo = run({ results: [], totalCount: 50_000, page: 0, limit: 25 }, { query: {}, originalUrl: '/places', user: { isDemoAccount: true } });
+    expect(demo.headers['X-Pagination-Hint']).toBeUndefined();
   });
 });

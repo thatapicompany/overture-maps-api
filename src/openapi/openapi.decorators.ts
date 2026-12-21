@@ -39,6 +39,16 @@ export const PAGINATION_HEADERS = {
   'Pagination-Page': { description: 'The page served (0-indexed).', schema: { type: 'integer' } },
   'Pagination-Limit': { description: 'The page size used.', schema: { type: 'integer' } },
   'X-Total-Count': { description: 'Number of results in this response.', schema: { type: 'integer' } },
+  Link: {
+    description: 'URL of the next page, as `<...>; rel="next"`. Absent on the last page.',
+    schema: { type: 'string' },
+  },
+  'X-Pagination-Hint': {
+    description:
+      'Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, ' +
+      'e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`',
+    schema: { type: 'string' },
+  },
 };
 
 /** Sent when a category filter names some categories that don't exist (all unknown is a 400). */

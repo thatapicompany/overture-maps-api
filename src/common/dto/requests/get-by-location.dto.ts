@@ -44,7 +44,7 @@ export class GetByLocationDto {
   radius?: number = 1000;
 
   @ApiPropertyOptional({
-    description: 'Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.',
+    description: 'Limit on the number of results returned, defaulting to 100 if not provided, up to 25,000. Every page counts as one request against your monthly allowance, so to fetch everything in an area ask for large pages and use `page` only for the rest. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.',
     example: 10,
     minimum: 1,
     default: 100,
@@ -53,7 +53,7 @@ export class GetByLocationDto {
   @Transform(({ value }) => parseInt(value))
   @IsNumber()
   @Min(1)
-  @Max(25000, { message: 'Limit must be less than 25000, if you need a larger export then paginate with the page parameter otherwise the response will be too large' })
+  @Max(25000, { message: 'Limit must be 25000 or less. For more results, page through them with the page parameter, or request an export from your account.' })
   limit?: number = 100;
 
   @ApiPropertyOptional({

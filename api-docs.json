@@ -59,7 +59,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided, up to 25,000. Every page counts as one request against your monthly allowance, so to fetch everything in an area ask for large pages and use `page` only for the rest. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "schema": {
               "minimum": 1,
               "default": 100,
@@ -149,6 +149,18 @@
                 "description": "Number of results in this response.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "Link": {
+                "description": "URL of the next page, as `<...>; rel=\"next\"`. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Pagination-Hint": {
+                "description": "Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`",
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -261,7 +273,7 @@
             }
           },
           {
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided, up to 25,000. Every page counts as one request against your monthly allowance, so to fetch everything in an area ask for large pages and use `page` only for the rest. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "required": false,
             "name": "limit",
             "in": "query",
@@ -464,6 +476,18 @@
                   "type": "integer"
                 }
               },
+              "Link": {
+                "description": "URL of the next page, as `<...>; rel=\"next\"`. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Pagination-Hint": {
+                "description": "Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Unknown-Categories": {
                 "description": "Comma-separated `categories` or `taxonomy` values that match no category and were ignored. Only sent when the request also named a valid category; a request whose names are all unknown gets a 400 with suggestions.",
                 "schema": {
@@ -581,7 +605,7 @@
             }
           },
           {
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided, up to 25,000. Every page counts as one request against your monthly allowance, so to fetch everything in an area ask for large pages and use `page` only for the rest. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "required": false,
             "name": "limit",
             "in": "query",
@@ -784,6 +808,18 @@
                   "type": "integer"
                 }
               },
+              "Link": {
+                "description": "URL of the next page, as `<...>; rel=\"next\"`. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Pagination-Hint": {
+                "description": "Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`",
+                "schema": {
+                  "type": "string"
+                }
+              },
               "X-Unknown-Categories": {
                 "description": "Comma-separated `categories` or `taxonomy` values that match no category and were ignored. Only sent when the request also named a valid category; a request whose names are all unknown gets a 400 with suggestions.",
                 "schema": {
@@ -900,7 +936,7 @@
             }
           },
           {
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided, up to 25,000. Every page counts as one request against your monthly allowance, so to fetch everything in an area ask for large pages and use `page` only for the rest. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "required": false,
             "name": "limit",
             "in": "query",
@@ -1003,6 +1039,18 @@
                 "description": "Number of results in this response.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "Link": {
+                "description": "URL of the next page, as `<...>; rel=\"next\"`. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Pagination-Hint": {
+                "description": "Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`",
+                "schema": {
+                  "type": "string"
                 }
               },
               "X-Unknown-Categories": {
@@ -1115,6 +1163,18 @@
                 "schema": {
                   "type": "integer"
                 }
+              },
+              "Link": {
+                "description": "URL of the next page, as `<...>; rel=\"next\"`. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Pagination-Hint": {
+                "description": "Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`",
+                "schema": {
+                  "type": "string"
+                }
               }
             },
             "content": {
@@ -1226,7 +1286,7 @@
             }
           },
           {
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided, up to 25,000. Every page counts as one request against your monthly allowance, so to fetch everything in an area ask for large pages and use `page` only for the rest. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "required": false,
             "name": "limit",
             "in": "query",
@@ -1318,6 +1378,18 @@
                 "description": "Number of results in this response.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "Link": {
+                "description": "URL of the next page, as `<...>; rel=\"next\"`. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Pagination-Hint": {
+                "description": "Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`",
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -1433,7 +1505,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided, up to 25,000. Every page counts as one request against your monthly allowance, so to fetch everything in an area ask for large pages and use `page` only for the rest. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "schema": {
               "minimum": 1,
               "default": 100,
@@ -1523,6 +1595,18 @@
                 "description": "Number of results in this response.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "Link": {
+                "description": "URL of the next page, as `<...>; rel=\"next\"`. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Pagination-Hint": {
+                "description": "Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`",
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -1638,7 +1722,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided, up to 25,000. Every page counts as one request against your monthly allowance, so to fetch everything in an area ask for large pages and use `page` only for the rest. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "schema": {
               "minimum": 1,
               "default": 100,
@@ -1728,6 +1812,18 @@
                 "description": "Number of results in this response.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "Link": {
+                "description": "URL of the next page, as `<...>; rel=\"next\"`. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Pagination-Hint": {
+                "description": "Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`",
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -1843,7 +1939,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided, up to 25,000. Every page counts as one request against your monthly allowance, so to fetch everything in an area ask for large pages and use `page` only for the rest. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "schema": {
               "minimum": 1,
               "default": 100,
@@ -1933,6 +2029,18 @@
                 "description": "Number of results in this response.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "Link": {
+                "description": "URL of the next page, as `<...>; rel=\"next\"`. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Pagination-Hint": {
+                "description": "Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`",
+                "schema": {
+                  "type": "string"
                 }
               }
             },
@@ -2048,7 +2156,7 @@
             "name": "limit",
             "required": false,
             "in": "query",
-            "description": "Limit on the number of results returned, defaulting to 100 if not provided. Use `page` to paginate for more. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
+            "description": "Limit on the number of results returned, defaulting to 100 if not provided, up to 25,000. Every page counts as one request against your monthly allowance, so to fetch everything in an area ask for large pages and use `page` only for the rest. On the Free plan a request returns at most 100 rows, whatever limit you ask for; the X-Plan-Row-Limit header says when that applies.",
             "schema": {
               "minimum": 1,
               "default": 100,
@@ -2191,6 +2299,18 @@
                 "description": "Number of results in this response.",
                 "schema": {
                   "type": "integer"
+                }
+              },
+              "Link": {
+                "description": "URL of the next page, as `<...>; rel=\"next\"`. Absent on the last page.",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Pagination-Hint": {
+                "description": "Sent when fetching every result at this page size would take more than 10 requests and a larger `limit` is allowed, e.g. `1036 pages at limit=100; 5 at limit=25000. Each page counts as a request.`",
+                "schema": {
+                  "type": "string"
                 }
               }
             },
