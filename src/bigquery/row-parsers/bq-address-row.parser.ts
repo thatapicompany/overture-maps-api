@@ -26,6 +26,6 @@ export const parseAddressRow = (row: any): Address => {
         unit: row.unit,
         address_levels: row.address_levels?.list ? row.address_levels.list.map((level: any) => level.element?.value) : undefined,
         postal_city: row.postal_city,
-        ext_distance: row.ext_distance ? parseFloat(row.ext_distance) : undefined,
+        ext_distance: row.ext_distance === null || row.ext_distance === undefined ? undefined : parseFloat(row.ext_distance),
     }
 }

@@ -1466,7 +1466,7 @@
     },
     "/addresses": {
       "get": {
-        "description": "Find address points within `radius` metres of a `lat`/`lng`. A location is required. Use it for address lookup, validation or reverse geocoding.",
+        "description": "Find address points within `radius` metres of a `lat`/`lng`. A location is required. Results come nearest first, with the distance in metres in `ext_distance`, so `limit=1` gives the nearest address to a point (reverse geocoding). It does not turn an address into coordinates.",
         "operationId": "searchAddresses",
         "parameters": [
           {
@@ -3243,6 +3243,11 @@
           "postal_city": {
             "type": "string",
             "description": "Postal city"
+          },
+          "ext_distance": {
+            "type": "number",
+            "description": "Distance in metres from the `lat`/`lng` you asked about to this address point. Results are ordered by it, nearest first.",
+            "example": 25.61
           }
         }
       },
