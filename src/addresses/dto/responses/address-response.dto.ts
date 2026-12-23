@@ -25,6 +25,13 @@ export class AddressPropertiesDto {
 
     @ApiProperty({ description: 'Postal city', required: false })
     postal_city?: string;
+
+    @ApiProperty({
+        description: 'Distance in metres from the `lat`/`lng` you asked about to this address point. Results are ordered by it, nearest first.',
+        required: false,
+        example: 25.61,
+    })
+    ext_distance?: number;
 }
 
 export class AddressDto {
@@ -56,9 +63,13 @@ export class AddressDto {
 
 export const toAddressDto = (data: any, requestQuery: GetByLocationDto) => {
 
-    const excludeFieldsFromProperties = ['properties', 'geometry', 'ext_distance', 'bbox'];
+    const excludeFieldsFromProperties = ['properties', 'geometry', 'bbox'];
     const properties = { ...data };
     excludeFieldsFromProperties.forEach(field => delete properties[field]);
+    // Centimetres are finer than any address point; drop the float noise.
+    if (typeof properties.ext_distance === 'number') {
+        properties.ext_distance = Math.round(properties.ext_distance * 100) / 100;
+    }
 
     const responseAddress = new AddressDto(data)
     responseAddress.properties = properties as any;
