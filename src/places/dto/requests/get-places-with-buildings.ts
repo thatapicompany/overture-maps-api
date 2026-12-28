@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsNumber, IsOptional, Max, Min, ValidateIf } from 'class-validator';
+import { IsNumber, IsOptional, IsString, Max, Min, ValidateIf } from 'class-validator';
 import { GetPlacesDto } from './get-places.dto';
 
 export class GetPlacesWithBuildingsDto extends GetPlacesDto {
@@ -29,4 +29,16 @@ export class GetPlacesWithBuildingsDto extends GetPlacesDto {
   @Min(1)
   @Max(2000, { message: '2000 is the maximum radius for building lookups due to cost. Use /places (max 25000) if you do not need building shapes.' })
   radius?: number = 1000;
+
+  // /places/buildings matches a brand's whole name only; the start-of-name
+  // fallback is on /places (see BigQueryService.getPlacesNearby).
+  @ApiPropertyOptional({
+    description:
+      'Brand name associated with the place. Ignores case, accents and punctuation ("mcdonalds" matches "McDonald\'s", "7 eleven" matches "7-Eleven"), ' +
+      'but needs the brand\'s whole name here; /places also accepts the start of a name. Look up brand names with GET /places/brands, or filter by brand_wikidata.',
+    example: 'Starbucks',
+  })
+  @IsOptional()
+  @IsString()
+  brand_name?: string;
 }

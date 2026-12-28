@@ -10,7 +10,7 @@ import { GetBrandsDto } from './dto/requests/get-brands.dto';
 import { IsAuthenticatedGuard } from '../guards/is-authenticated.guard';
 import { GetCategoriesDto } from './dto/requests/get-categories.dto';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody , ApiQuery, ApiSecurity} from '@nestjs/swagger';
-import { ApiStandardErrors, CATEGORY_FILTER_HEADERS, PAGINATION_HEADERS } from '../openapi/openapi.decorators';
+import { ApiStandardErrors, BRAND_FILTER_HEADERS, CATEGORY_FILTER_HEADERS, PAGINATION_HEADERS } from '../openapi/openapi.decorators';
 import { BrandDto } from './dto/models/brand.dto';
 import { CountryResponseDto, toCountryResponseDto } from './dto/responses/country-response.dto';
 import { CategoryResponseDto, toCategoryResponseDto } from './dto/responses/category-response.dto';
@@ -67,7 +67,7 @@ export class PlacesController {
     description: "Find points of interest near a point, or across a country on paid plans. Best query: `lat` + `lng` + `radius` (metres) with optional `categories`, `taxonomy`, `brand_name` or `name_prefix`. Country-level searches (`country` with no lat/lng) need a paid plan and a narrowing filter. Get valid category values from `GET /places/categories`. Page with `limit` and `page` and read the total from the `Pagination-Count` header. `enrichment_fields=brand` adds Wikidata brand details. The demo key is limited to small lat/lng searches.",
   })
   @ApiQuery({type:GetPlacesDto})
-  @ApiResponse({ status: 200, description: 'Return Places.' , type: PlaceResponseDto, isArray: true, headers: { ...PAGINATION_HEADERS, ...CATEGORY_FILTER_HEADERS } })
+  @ApiResponse({ status: 200, description: 'Return Places.' , type: PlaceResponseDto, isArray: true, headers: { ...PAGINATION_HEADERS, ...CATEGORY_FILTER_HEADERS, ...BRAND_FILTER_HEADERS } })
   @UseGuards(FreeRowCapGuard)
   @CountHeader() 
   @ValidateLatLngUser()
@@ -114,6 +114,9 @@ export class PlacesController {
       chargeCountryBudget(query, user);
     }
     const { results, totalCount } = found;
+    if (found.matchedBrands?.length) {
+      res?.setHeader('X-Matched-Brands', found.matchedBrands.map(encodeURIComponent).join(','));
+    }
     const dtoResults = results.map((place: any) =>toPlaceDto(place,query));
 
     let finalResults = dtoResults;
