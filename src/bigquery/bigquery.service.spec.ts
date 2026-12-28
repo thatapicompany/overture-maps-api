@@ -1,7 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { readFileSync } from 'fs';
 import { join } from 'path';
-import { BigQueryService, foldName, foldNameSql, NAME_LOOKUP_MIN_RADIUS, nameWords, namePrefixTokenRange, namePrefixWords, normaliseNamePrefix } from './bigquery.service';
+import { BigQueryService, brandKey, brandKeySql, foldName, foldNameSql, NAME_LOOKUP_MIN_RADIUS, nameWords, namePrefixTokenRange, namePrefixWords, normaliseNamePrefix } from './bigquery.service';
 import { Logger } from '@nestjs/common';
 
 // getPlaceColumns() reads the place table's schema from BigQuery. Unit tests
@@ -269,10 +269,37 @@ describe('BigQueryService', () => {
       const sql = spy.mock.calls[0][0];
       const params = spy.mock.calls[0][1];
       expect(sql).toContain('ST_DWithin(geometry, ST_GeogPoint(@longitude, @latitude), @radius)');
-      expect(sql).toContain('brand.names.primary = @brand_name');
+      expect(sql).toContain(`${brandKeySql('brand.names.primary')} = @brand_key`);
+      expect(sql).not.toContain('brand.names.primary = @brand_name');
       expect(sql).toContain(`NORMALIZE(REGEXP_REPLACE(NORMALIZE(TRANSLATE(LOWER(names.primary), 'øłđı', 'oldi'), NFD), r'[\\x{0300}-\\x{036f}]', ''), NFC) = @name`);
-      expect(params.brand_name).toBe('Starbucks');
+      expect(params.brand_key).toBe('starbucks');
       expect(params.name).toBe('starbucks reserve');
+    });
+  });
+
+  describe('brandKey', () => {
+    it('ignores case, accents and punctuation but keeps every word', () => {
+      expect(brandKey("McDonald's")).toBe('mcdonalds');
+      expect(brandKey('MCDONALDS')).toBe('mcdonalds');
+      expect(brandKey('Dunkin’')).toBe('dunkin');
+      expect(brandKey('7-ELEVEN')).toBe('7 eleven');
+      expect(brandKey('  7  Eleven ')).toBe('7 eleven');
+      expect(brandKey('Dutch Bros. Coffee')).toBe('dutch bros coffee');
+      expect(brandKey('Covirán')).toBe('coviran');
+      expect(brandKey('H&M')).toBe('h m');
+      expect(brandKey('МегаФон')).toBe('мегафон');
+      expect(brandKey('--')).toBe('');
+    });
+
+    it('has a SQL twin built on foldNameSql', () => {
+      expect(brandKeySql('x')).toBe(`TRIM(REGEXP_REPLACE(REGEXP_REPLACE(${foldNameSql('x')}, r"['\\x{2019}]", ''), r'[^\\p{L}\\p{N}]+', ' '))`);
+    });
+
+    it('matches the brand_name_key column the filter index is built with', () => {
+      const etl = readFileSync(join(__dirname, '../../etl/build-places-filter-tables.sql'), 'utf8');
+      const topUp = readFileSync(join(__dirname, '../../etl/add-brand-name-keys.sql'), 'utf8');
+      expect(etl).toContain(brandKeySql('brand_name'));
+      expect(topUp).toContain(brandKeySql('brand_name'));
     });
   });
 
@@ -291,6 +318,17 @@ describe('BigQueryService', () => {
       building_geometry: { value: 'POLYGON((0 0,1 0,1 1,0 1,0 0))' },
       distance_to_nearest_building: 0,
     };
+
+    it('compares brand_name by its key around a point', async () => {
+      const service = new BigQueryService();
+      service.runQuery = jest.fn().mockResolvedValue({ rows: [validRow], statistics: {} });
+      const spy = jest.spyOn(service, 'runQuery');
+      await service.getPlacesWithNearestBuilding(10, 20, 500, undefined, "Example's Coffee", undefined, undefined, undefined, 5, true);
+      const [sql, params] = spy.mock.calls[0];
+      expect(sql).toContain(`${brandKeySql('p.brand.names.primary')} = @brand_key`);
+      expect(params.brand_key).toBe('examples coffee');
+      expect(params.brand_name).toBeUndefined();
+    });
 
     it('queries the default public building table when BUILDING_TABLE is unset (match_nearest_building=true)', async () => {
       const service = new BigQueryService();
@@ -770,6 +808,36 @@ describe('BigQueryService', () => {
         expect(sql).toContain('brand.names.primary = @brand_name');
       });
 
+      it('matches a brand name whatever its case and punctuation, by the stored names the index gives', async () => {
+        const service = indexed({ 'brand_name_key:example coffee': ['Example Coffee', 'EXAMPLE COFFEE', 'Example-Coffee'] });
+        await country(service, { brand_name: 'example coffee' });
+        const [sql, params] = placesCall(service)!;
+        expect(sql).toContain('FROM `proj.overture.place_by_brand`');
+        expect(sql).toContain('country = @country AND brand_name IN UNNEST(@brand_names)');
+        expect(sql).toContain('brand.names.primary IN UNNEST(@brand_names)');
+        expect(sql).not.toContain('@brand_name ');
+        expect(sql).not.toContain('LOWER(brand');
+        expect(params.brand_names).toEqual(['Example Coffee', 'EXAMPLE COFFEE', 'Example-Coffee']);
+        const lookup = (service.runQuery as jest.Mock).mock.calls.find((c) => (c[0] as string).includes('Get filter index'))!;
+        expect(lookup[1]).toMatchObject({ kind: 'brand_name_key', values: ['example coffee'] });
+      });
+
+      it("looks up the brand key, so punctuation and accents don't matter", async () => {
+        const service = indexed({ "brand_name_key:examples cafe": ["Example's Café"] });
+        await country(service, { brand_name: 'EXAMPLES CAFE' });
+        expect(placesCall(service)![1].brand_names).toEqual(["Example's Café"]);
+      });
+
+      it('keeps the exact match when the index has no entry for the brand (before the index is rebuilt, or a brand the country lacks)', async () => {
+        const service = indexed({});
+        await country(service, { brand_name: 'example coffee' });
+        const [sql, params] = placesCall(service)!;
+        expect(sql).toContain('country = @country AND brand_name = @brand_name');
+        expect(sql).toContain('brand.names.primary = @brand_name');
+        expect(params.brand_name).toBe('example coffee');
+        expect(params.brand_names).toBeUndefined();
+      });
+
       it('turns a Wikidata id into its brand names, and answers with nothing when the country has none', async () => {
         const service = indexed({ 'brand_wikidata:Q1': ['Example Coffee', 'Example Coffee Reserve'] });
         await country(service, { brand_wikidata: 'Q1' });
@@ -814,6 +882,8 @@ describe('BigQueryService', () => {
         expect(sql).toContain('FROM `proj.overture.place`');
         expect(sql).not.toContain('narrow_');
         expect(sql).not.toContain('brand_name = @brand_name');
+        expect(sql).toContain(`${brandKeySql('brand.names.primary')} = @brand_key`);
+        expect((service.runQuery as jest.Mock).mock.calls.some((c) => (c[1] as any)?.kind === 'brand_name_key')).toBe(false);
       });
     });
 

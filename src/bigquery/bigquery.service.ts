@@ -151,6 +151,25 @@ export const foldName = (text: string): string =>
 export const foldNameSql = (expr: string): string =>
   `NORMALIZE(REGEXP_REPLACE(NORMALIZE(TRANSLATE(LOWER(${expr}), '${FOLD_FROM}', '${FOLD_TO}'), NFD), r'[\\x{0300}-\\x{036f}]', ''), NFC)`;
 
+// brand_name ignores case, accents and punctuation: "mcdonalds" finds
+// "McDonald's", "7 eleven" finds "7-ELEVEN" and "7-Eleven". Both sides are
+// folded (see foldName), apostrophes dropped and any other run of punctuation
+// or spaces made a single space. It is still the brand's whole name, not a
+// word search. brandKey() and brandKeySql() must give the same result: the
+// filter index stores brandKeySql() of each stored brand name under kind
+// 'brand_name_key' (etl/build-places-filter-tables.sql), and the API looks up
+// brandKey() of the query there.
+/** A brand name as the brand_name filter compares it. */
+export const brandKey = (text: string): string =>
+  foldName(text)
+    .replace(/['’]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+/** BigQuery SQL that turns a brand name expression into brandKey(). */
+export const brandKeySql = (expr: string): string =>
+  `TRIM(REGEXP_REPLACE(REGEXP_REPLACE(${foldNameSql(expr)}, r"['\\x{2019}]", ''), r'[^\\p{L}\\p{N}]+', ' '))`;
+
 /** The prefix as the name_prefix predicate compares it: trimmed, single-spaced, folded. */
 export const normaliseNamePrefix = (prefix: string): string => foldName(prefix.trim().replace(/\s+/g, ' '));
 
@@ -567,8 +586,16 @@ export class BigQueryService {
     }
 
     if (brand_name) {
-      whereClauses.push(`p.brand.names.primary = @brand_name`);
-      params.brand_name = brand_name;
+      // The brand column is read for the results anyway, so comparing keys
+      // costs nothing extra here.
+      const key = brandKey(brand_name);
+      if (key) {
+        whereClauses.push(`${brandKeySql('p.brand.names.primary')} = @brand_key`);
+        params.brand_key = key;
+      } else {
+        whereClauses.push(`p.brand.names.primary = @brand_name`);
+        params.brand_name = brand_name;
+      }
     }
 
     if (country) {
@@ -733,13 +760,21 @@ export class BigQueryService {
     // narrowed to before building the SQL. See placeFilterIndexTable above.
     const narrowClauses: string[] = [];
     let readsBrandTable = false;
+    // Country-level brand_name: the stored names that match it once case,
+    // accents and punctuation are set aside, from the filter index, so the
+    // query can still filter on the exact stored names that the brand table
+    // is clustered by. undefined (no index, or no entry yet) keeps the exact
+    // match, which is how it worked before; see resolveBrandNames().
+    const brandNames = placeSrc.isCountryMirror && country && brand_name
+      ? await this.resolveBrandNames(country, brand_name)
+      : undefined;
     if (placeSrc.isCountryMirror && country) {
       const brandTable = placeBrandTable();
       if (brandTable && (brand_name || brand_wikidata)) {
         placeSrc.table = brandTable;
         readsBrandTable = true;
         if (brand_name) {
-          narrowClauses.push(`brand_name = @brand_name`);
+          narrowClauses.push(brandNames ? `brand_name IN UNNEST(@brand_names)` : `brand_name = @brand_name`);
         } else {
           const names = await this.lookupFilterIndex(country, 'brand_wikidata', [brand_wikidata!]);
           if (names) {
@@ -827,8 +862,21 @@ export class BigQueryService {
       params.brand_wikidata = brand_wikidata;
     }
     if (brand_name) {
-      whereClauses.push(`brand.names.primary = @brand_name`);
-      params.brand_name = brand_name;
+      const key = brandKey(brand_name);
+      if (brandNames) {
+        whereClauses.push(`brand.names.primary IN UNNEST(@brand_names)`);
+        params.brand_names = brandNames;
+      } else if (hasCoords(latitude, longitude) && key) {
+        // Around a point the place table is pruned by geometry and the brand
+        // column is read for the results anyway, so comparing keys costs
+        // nothing extra. Country-level queries must not do this: a function of
+        // brand_name stops the brand table's clustering from pruning.
+        whereClauses.push(`${brandKeySql('brand.names.primary')} = @brand_key`);
+        params.brand_key = key;
+      } else {
+        whereClauses.push(`brand.names.primary = @brand_name`);
+        params.brand_name = brand_name;
+      }
     }
 
     if (name) {
@@ -1422,12 +1470,29 @@ LIMIT 1;`;
   /**
    * What the filter index holds for some values in one country: for
    * `taxonomy`, the basic categories each value occurs in; for
-   * `brand_wikidata`, the brand names it goes by. A value the index does not
+   * `brand_wikidata`, the brand names it goes by; for `brand_name_key`, the
+   * stored brand names with that brandKey(). A value the index does not
    * have maps to an empty list: no place in that country carries it.
    * Returns null when there is no index or it cannot be read, and the caller
    * then runs the query without narrowing.
    */
-  async lookupFilterIndex(country: string, kind: 'taxonomy' | 'brand_wikidata', values: string[]): Promise<Map<string, (string | null)[]> | null> {
+  /**
+   * The stored brand names in one country that match a brand_name filter once
+   * case, accents and punctuation are set aside (see brandKey). undefined when
+   * there is no index, the lookup fails, the value has no letters or digits,
+   * or the index has no entry for it: then the caller matches the value
+   * exactly, as before. A brand with no places in the country therefore still
+   * runs its query, which the brand table answers by reading next to nothing.
+   */
+  async resolveBrandNames(country: string, brand_name: string): Promise<string[] | undefined> {
+    const key = brandKey(brand_name);
+    if (!key) return undefined;
+    const found = await this.lookupFilterIndex(country, 'brand_name_key', [key]);
+    const names = [...new Set((found?.get(key) ?? []).filter((n): n is string => !!n))];
+    return names.length ? names : undefined;
+  }
+
+  async lookupFilterIndex(country: string, kind: 'taxonomy' | 'brand_wikidata' | 'brand_name_key', values: string[]): Promise<Map<string, (string | null)[]> | null> {
     const table = placeFilterIndexTable();
     if (!table || !country || values.length === 0) return null;
     const now = Date.now();

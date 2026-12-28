@@ -357,7 +357,7 @@
             }
           },
           {
-            "description": "Brand name associated with the place, matched exactly as Overture stores it, capital letters and punctuation included (\"McDonald's\" matches; \"McDonalds\" and \"mcdonald's\" do not). Not a keyword search: use categories for kinds of business and name or name_prefix for words in a name. Look up a brand's exact name with GET /places/brands, or filter by brand_wikidata instead.",
+            "description": "Brand name associated with the place. Ignores case, accents and punctuation (\"mcdonalds\" matches \"McDonald's\", \"7 eleven\" matches \"7-Eleven\"), but it is the brand's whole name, not a keyword search: use categories for kinds of business and name or name_prefix for words in a name. Look up brand names with GET /places/brands, or filter by brand_wikidata.",
             "required": false,
             "name": "brand_name",
             "in": "query",
@@ -689,7 +689,7 @@
             }
           },
           {
-            "description": "Brand name associated with the place, matched exactly as Overture stores it, capital letters and punctuation included (\"McDonald's\" matches; \"McDonalds\" and \"mcdonald's\" do not). Not a keyword search: use categories for kinds of business and name or name_prefix for words in a name. Look up a brand's exact name with GET /places/brands, or filter by brand_wikidata instead.",
+            "description": "Brand name associated with the place. Ignores case, accents and punctuation (\"mcdonalds\" matches \"McDonald's\", \"7 eleven\" matches \"7-Eleven\"), but it is the brand's whole name, not a keyword search: use categories for kinds of business and name or name_prefix for words in a name. Look up brand names with GET /places/brands, or filter by brand_wikidata.",
             "required": false,
             "name": "brand_name",
             "in": "query",
