@@ -11,7 +11,11 @@
 --
 -- 1. place_filter_index: per country, for each taxonomy value (primary or
 --    any ancestor in the hierarchy) the basic categories it occurs in, and
---    for each brand Wikidata id the brand names it goes by. A few MiB. The
+--    for each brand Wikidata id the brand names it goes by, and for each
+--    brand name key (lower case, no accents, apostrophes dropped, other
+--    punctuation as one space; brandKeySql() in src/bigquery/bigquery.service.ts)
+--    the stored brand names that share it, so brand_name can ignore case and
+--    punctuation and still read the brand table by its clustered column. A few MiB. The
 --    API looks a value up, then adds `basic_category IN (...)` to the query,
 --    which the mirror's clustering prunes. Almost every taxonomy value maps
 --    to a single basic category. A value with no entry has no places in that
@@ -65,7 +69,14 @@ UNION ALL
 SELECT country, 'brand_wikidata', brand_wikidata, brand_name, COUNT(*)
 FROM src
 WHERE brand_wikidata IS NOT NULL
-GROUP BY country, brand_wikidata, brand_name;
+GROUP BY country, brand_wikidata, brand_name
+UNION ALL
+SELECT country, 'brand_name_key',
+  TRIM(REGEXP_REPLACE(REGEXP_REPLACE(NORMALIZE(REGEXP_REPLACE(NORMALIZE(TRANSLATE(LOWER(brand_name), 'øłđı', 'oldi'), NFD), r'[\x{0300}-\x{036f}]', ''), NFC), r"['\x{2019}]", ''), r'[^\p{L}\p{N}]+', ' ')),
+  brand_name, COUNT(*)
+FROM src
+WHERE brand_name IS NOT NULL
+GROUP BY 1, 3, 4;
 
 CREATE OR REPLACE TABLE `overture-maps-api.overture.place_by_brand`
 CLUSTER BY country, brand_name
