@@ -55,13 +55,16 @@ export class PlacesService {
         return (await this.bigQueryService.getPlaceColumns()).has('categories');
     }
 
-    async getPlaces(query: GetPlacesDto):Promise<{ results: Place[]; totalCount: number }> {
+    async getPlaces(query: GetPlacesDto):Promise<{ results: Place[]; totalCount: number; matchedBrands?: string[] }> {
 
         const { lat, lng, radius,  country, min_confidence, brand_wikidata,brand_name,categories,limit, page = 0, source, operating_status, taxonomy, has_contact, name, name_prefix } = query;
         // Key on data-affecting params only. `source` is applied as a post-query
         // filter below, so it must not split the cache. Page 0 keeps the
         // pre-pagination key so warm cache entries stay useful.
-        const cacheKey = buildCacheKey('get-places', { lat, lng, radius, country, min_confidence, brand_wikidata, brand_name, categories, limit, operating_status, taxonomy, has_contact, name, name_prefix, page: page > 0 ? page : undefined });
+        // brand_match: brand_name ignores case and falls back to the start of a
+        // brand's name (OTH-379), so results cached under the old exact match
+        // must not be served for it.
+        const cacheKey = buildCacheKey('get-places', { lat, lng, radius, country, min_confidence, brand_wikidata, brand_name, brand_match: brand_name ? 2 : undefined, categories, limit, operating_status, taxonomy, has_contact, name, name_prefix, page: page > 0 ? page : undefined });
         let cached = await this.cacheService.get<any>(cacheKey);
         // Entries cached before pagination shipped are plain arrays; wrap them
         // so they stay valid until their TTL expires.
@@ -78,7 +81,7 @@ export class PlacesService {
         if (source) {
           results = results.filter(place => Array.isArray(place.sources) && place.sources.some(s => s.dataset === source));
         }
-        return { results, totalCount: cached.totalCount };
+        return { results, totalCount: cached.totalCount, ...(cached.matchedBrands?.length ? { matchedBrands: cached.matchedBrands } : {}) };
       }
 
     

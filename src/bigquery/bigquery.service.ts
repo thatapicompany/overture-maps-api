@@ -170,6 +170,24 @@ export const brandKey = (text: string): string =>
 export const brandKeySql = (expr: string): string =>
   `TRIM(REGEXP_REPLACE(REGEXP_REPLACE(${foldNameSql(expr)}, r"['\\x{2019}]", ''), r'[^\\p{L}\\p{N}]+', ' '))`;
 
+// When no brand's whole name matches, brand_name falls back to the brands whose
+// name starts with it ("costa coff" finds Costa Coffee, "pret" finds Pret A
+// Manger), biggest first. Names where it is whole words come first: "pret"
+// takes Pret A Manger, and only if there is no such name, Preto. Only for at least BRAND_PREFIX_MIN_LENGTH characters
+// of key, and at most BRAND_PREFIX_MAX_BRANDS brands, so a fragment can't pull
+// in hundreds of unrelated brands. A whole name that matches is never widened:
+// "Shell" stays Shell and does not pick up Shell Vacations Club.
+export const BRAND_PREFIX_MIN_LENGTH = 3;
+export const BRAND_PREFIX_MAX_BRANDS = 10;
+
+/**
+ * What a country-level brand_name filter resolved to: the stored names to
+ * filter on (and, when they came from the start-of-name fallback, the brands
+ * matched, biggest first); 'none' when no brand in the country matches at
+ * all; undefined to match the value exactly, as before.
+ */
+export type BrandResolution = { names: string[]; matched?: string[] } | 'none' | undefined;
+
 /** The prefix as the name_prefix predicate compares it: trimmed, single-spaced, folded. */
 export const normaliseNamePrefix = (prefix: string): string => foldName(prefix.trim().replace(/\s+/g, ' '));
 
@@ -738,7 +756,7 @@ export class BigQueryService {
     has_contact?: string[],
     name?: string,
     name_prefix?: string
-  ): Promise<{ results: Place[]; totalCount: number }> {
+  ): Promise<{ results: Place[]; totalCount: number; matchedBrands?: string[] }> {
 
     let queryParts: string[] = [];
     const params: any = {};
@@ -765,9 +783,22 @@ export class BigQueryService {
     // query can still filter on the exact stored names that the brand table
     // is clustered by. undefined (no index, or no entry yet) keeps the exact
     // match, which is how it worked before; see resolveBrandNames().
-    const brandNames = placeSrc.isCountryMirror && country && brand_name
+    const brand = placeSrc.isCountryMirror && country && brand_name
       ? await this.resolveBrandNames(country, brand_name)
       : undefined;
+    // No brand in the country has this name or starts with it: nothing can
+    // match, so answer without reading the brand table.
+    if (brand === 'none') return { results: [], totalCount: 0 };
+    const brandNames = brand?.names;
+    let matchedBrands = brand?.matched;
+    // Around a point, the same rule runs inside the one query: whole-name
+    // matches if there are any, otherwise names starting with the value.
+    const brandKeyValue = brand_name ? brandKey(brand_name) : '';
+    const brandPrefixNearby = !!brand_name && hasCoords(latitude, longitude) && !namePrefixNearby
+      && brandKeyValue.length >= BRAND_PREFIX_MIN_LENGTH;
+    const brandExactSql = `${brandKeySql('brand.names.primary')} = @brand_key`;
+    // 0: the whole name, 1: the value then more words, 2: the value then more letters.
+    const brandRankSql = `CASE WHEN ${brandExactSql} THEN 0 WHEN STARTS_WITH(${brandKeySql('brand.names.primary')}, CONCAT(@brand_key, ' ')) THEN 1 ELSE 2 END`;
     if (placeSrc.isCountryMirror && country) {
       const brandTable = placeBrandTable();
       if (brandTable && (brand_name || brand_wikidata)) {
@@ -837,6 +868,10 @@ export class BigQueryService {
       // Counts only the rows QUALIFY keeps (see below).
       const rank = BigQueryService.namePrefixRankSql();
       queryParts.push(`SELECT *, IF(MIN(${rank}) OVER() = 2, COUNT(*) OVER(), COUNTIF(${rank} < 2) OVER()) AS total_count`);
+    } else if (brandPrefixNearby) {
+      // Counts only the rows QUALIFY keeps (see below).
+      const r = brandRankSql;
+      queryParts.push(`SELECT *, IF(COUNTIF(${r} = 0) OVER() > 0, COUNTIF(${r} = 0) OVER(), IF(COUNTIF(${r} = 1) OVER() > 0, COUNTIF(${r} = 1) OVER(), COUNT(*) OVER())) AS total_count, MIN(${r}) OVER() AS brand_match_rank`);
     } else {
       queryParts.push(`SELECT *, COUNT(*) OVER() AS total_count`);
     }
@@ -871,7 +906,7 @@ export class BigQueryService {
         // column is read for the results anyway, so comparing keys costs
         // nothing extra. Country-level queries must not do this: a function of
         // brand_name stops the brand table's clustering from pruning.
-        whereClauses.push(`${brandKeySql('brand.names.primary')} = @brand_key`);
+        whereClauses.push(brandPrefixNearby ? `STARTS_WITH(${brandKeySql('brand.names.primary')}, @brand_key)` : brandExactSql);
         params.brand_key = key;
       } else {
         whereClauses.push(`brand.names.primary = @brand_name`);
@@ -957,6 +992,12 @@ export class BigQueryService {
       const rank = BigQueryService.namePrefixRankSql();
       queryParts.push(`QUALIFY ${rank} < 2 OR MIN(${rank}) OVER() = 2`);
     }
+    // A brand whose whole name matches keeps only those places; the brands
+    // that merely start with the value are the fallback when none does,
+    // whole-word starts before the rest (see brandRankSql).
+    if (brandPrefixNearby) {
+      queryParts.push(`QUALIFY ${brandRankSql} = MIN(${brandRankSql}) OVER()`);
+    }
 
     // Order by distance if latitude and longitude are provided; the id
     // tiebreaker (and the id-only ordering for country queries) is applied
@@ -982,9 +1023,16 @@ export class BigQueryService {
     this.logger.debug(`Running query: ${query}`);
 
     const { rows } = await this.runQuery(query, params);
+    const results = rows.map((row: any) => parsePlaceRow(row));
+    if (brandPrefixNearby && rows.length > 0 && Number(rows[0].brand_match_rank) > 0) {
+      // The start-of-name fallback ran: say which brands this page holds.
+      matchedBrands = [...new Set(results.map((p: any) => p.brand?.names?.primary).filter((n: any): n is string => !!n))]
+        .slice(0, BRAND_PREFIX_MAX_BRANDS);
+    }
     return {
-      results: rows.map((row: any) => parsePlaceRow(row)),
+      results,
       totalCount: this.extractTotalCount(rows),
+      ...(matchedBrands?.length ? { matchedBrands } : {}),
     };
   }
 
@@ -1476,20 +1524,70 @@ LIMIT 1;`;
    * Returns null when there is no index or it cannot be read, and the caller
    * then runs the query without narrowing.
    */
+  private brandResolveCache = new Map<string, { value: Exclude<BrandResolution, undefined> | null; at: number }>();
+
   /**
-   * The stored brand names in one country that match a brand_name filter once
-   * case, accents and punctuation are set aside (see brandKey). undefined when
-   * there is no index, the lookup fails, the value has no letters or digits,
-   * or the index has no entry for it: then the caller matches the value
-   * exactly, as before. A brand with no places in the country therefore still
-   * runs its query, which the brand table answers by reading next to nothing.
+   * Resolves a country-level brand_name through the filter index's
+   * brand_name_key rows (see brandKey): the stored names whose key equals the
+   * value's, or if there are none, the names of the biggest brands whose key
+   * starts with it (BRAND_PREFIX_MIN_LENGTH, BRAND_PREFIX_MAX_BRANDS). 'none'
+   * when neither finds a brand. undefined, so the caller matches the value
+   * exactly as before, when there is no index, the lookup fails, the value has
+   * no letters or digits, or the index holds no brand keys for the country
+   * (an index built before brand keys existed must not hide every brand).
+   * One small query per country and value, remembered like other lookups.
    */
-  async resolveBrandNames(country: string, brand_name: string): Promise<string[] | undefined> {
+  async resolveBrandNames(country: string, brand_name: string): Promise<BrandResolution> {
     const key = brandKey(brand_name);
-    if (!key) return undefined;
-    const found = await this.lookupFilterIndex(country, 'brand_name_key', [key]);
-    const names = [...new Set((found?.get(key) ?? []).filter((n): n is string => !!n))];
-    return names.length ? names : undefined;
+    const table = placeFilterIndexTable();
+    if (!key || !table || !country) return undefined;
+    const cacheKey = `${country}|${key}`;
+    const now = Date.now();
+    const hit = this.brandResolveCache.get(cacheKey);
+    if (hit && now - hit.at < FILTER_INDEX_TTL_MS) return hit.value ?? undefined;
+    const prefix = key.length >= BRAND_PREFIX_MIN_LENGTH;
+    let row: any;
+    try {
+      const { rows } = await this.runQuery(
+        `-- Overture Maps API: Get filter index brands\n` +
+          `SELECT COUNT(*) AS keys_in_country, ` +
+          `ARRAY_AGG(IF(value = @brand_key, narrow, NULL) IGNORE NULLS) AS exact` +
+          (prefix ? `, ARRAY_AGG(IF(STARTS_WITH(value, @brand_key), STRUCT(value, narrow, places), NULL) IGNORE NULLS ORDER BY places DESC LIMIT 200) AS matches` : '') +
+          ` FROM \`${table}\` WHERE country = @country AND kind = 'brand_name_key';`,
+        { country, brand_key: key },
+      );
+      row = rows[0] ?? {};
+    } catch (error) {
+      this.logger.warn(`Brand lookup failed, matching brand_name exactly: ${error.message}`);
+      return undefined;
+    }
+    let value: Exclude<BrandResolution, undefined> | null;
+    const exact = [...new Set<string>((row.exact ?? []).filter((n: any) => !!n))];
+    if (!Number(row.keys_in_country)) {
+      value = null;
+    } else if (exact.length) {
+      value = { names: exact };
+    } else if (prefix && row.matches?.length) {
+      const wholeWords = row.matches.filter((m: any) => String(m?.value).startsWith(`${key} `));
+      const brands = new Map<string, { names: Set<string>; places: number }>();
+      for (const m of wholeWords.length ? wholeWords : row.matches) {
+        if (!m?.narrow) continue;
+        const b = brands.get(m.value) ?? { names: new Set<string>(), places: 0 };
+        b.names.add(m.narrow);
+        b.places += Number(m.places) || 0;
+        brands.set(m.value, b);
+      }
+      const names = [...brands.values()]
+        .sort((a, b) => b.places - a.places)
+        .slice(0, BRAND_PREFIX_MAX_BRANDS)
+        .flatMap((b) => [...b.names]);
+      value = names.length ? { names, matched: names } : 'none';
+    } else {
+      value = 'none';
+    }
+    if (this.brandResolveCache.size > FILTER_INDEX_MAX_ENTRIES) this.brandResolveCache.clear();
+    this.brandResolveCache.set(cacheKey, { value, at: now });
+    return value ?? undefined;
   }
 
   async lookupFilterIndex(country: string, kind: 'taxonomy' | 'brand_wikidata' | 'brand_name_key', values: string[]): Promise<Map<string, (string | null)[]> | null> {

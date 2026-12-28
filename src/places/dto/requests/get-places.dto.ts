@@ -66,9 +66,10 @@ export class GetPlacesDto extends GetByLocationDto {
 
   @ApiPropertyOptional({
     description:
-      'Brand name associated with the place. Ignores case, accents and punctuation ("mcdonalds" matches "McDonald\'s", "7 eleven" matches "7-Eleven"), ' +
-      'but it is the brand\'s whole name, not a keyword search: use categories for kinds of business and name or name_prefix for words in a name. ' +
-      'Look up brand names with GET /places/brands, or filter by brand_wikidata.',
+      'Brand name associated with the place. Ignores case, accents and punctuation ("mcdonalds" matches "McDonald\'s", "7 eleven" matches "7-Eleven"). ' +
+      'A brand whose whole name matches is used on its own. If none does, the value is taken as the start of brand names ("costa coff" finds Costa Coffee, "pret" finds Pret A Manger), ' +
+      'from 3 characters, up to the 10 biggest brands, and the X-Matched-Brands response header lists them. ' +
+      'Not a keyword search: use categories for kinds of business and name or name_prefix for words in a name. Look up brand names with GET /places/brands, or filter by brand_wikidata.',
     example: 'Starbucks',
   })
   @IsOptional()

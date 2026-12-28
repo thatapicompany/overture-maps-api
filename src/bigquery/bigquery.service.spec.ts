@@ -269,7 +269,8 @@ describe('BigQueryService', () => {
       const sql = spy.mock.calls[0][0];
       const params = spy.mock.calls[0][1];
       expect(sql).toContain('ST_DWithin(geometry, ST_GeogPoint(@longitude, @latitude), @radius)');
-      expect(sql).toContain(`${brandKeySql('brand.names.primary')} = @brand_key`);
+      expect(sql).toContain(`STARTS_WITH(${brandKeySql('brand.names.primary')}, @brand_key)`);
+      expect(sql).toContain(`QUALIFY CASE WHEN ${brandKeySql('brand.names.primary')} = @brand_key THEN 0 WHEN STARTS_WITH(${brandKeySql('brand.names.primary')}, CONCAT(@brand_key, ' ')) THEN 1 ELSE 2 END = MIN(`);
       expect(sql).not.toContain('brand.names.primary = @brand_name');
       expect(sql).toContain(`NORMALIZE(REGEXP_REPLACE(NORMALIZE(TRANSLATE(LOWER(names.primary), 'øłđı', 'oldi'), NFD), r'[\\x{0300}-\\x{036f}]', ''), NFC) = @name`);
       expect(params.brand_key).toBe('starbucks');
@@ -741,10 +742,22 @@ describe('BigQueryService', () => {
         if (prevBrand === undefined) delete process.env.PLACE_BRAND_TABLE; else process.env.PLACE_BRAND_TABLE = prevBrand;
       });
       // Answers index lookups from `index`, and everything else with one row.
+      let brandPlaces: Record<string, number> = {};
+      beforeEach(() => { brandPlaces = {}; });
       const indexed = (index: Record<string, (string | null)[]>, hasCategories = false) => {
         const service = new BigQueryService();
         service.getPlaceColumns = jest.fn().mockResolvedValue(new Set(hasCategories ? ['categories'] : []));
         service.runQuery = jest.fn().mockImplementation(async (sql: string, params: any) => {
+          if (sql.includes('Get filter index brands')) {
+            const keys = Object.entries(index)
+              .filter(([k]) => k.startsWith('brand_name_key:'))
+              .flatMap(([k, names]) => names.map((narrow, i) => ({ value: k.slice('brand_name_key:'.length), narrow, places: brandPlaces[k] ?? 100 - i })));
+            const key = params.brand_key as string;
+            const matches = sql.includes('STARTS_WITH')
+              ? keys.filter((e) => e.value.startsWith(key)).sort((a, b) => b.places - a.places)
+              : undefined;
+            return { rows: [{ keys_in_country: keys.length, exact: keys.filter((e) => e.value === key).map((e) => e.narrow), matches }], statistics: {} };
+          }
           if (sql.includes('Get filter index')) {
             const rows = (params.values as string[]).flatMap((value) => (index[`${params.kind}:${value}`] ?? []).map((narrow) => ({ value, narrow })));
             return { rows, statistics: {} };
@@ -818,8 +831,8 @@ describe('BigQueryService', () => {
         expect(sql).not.toContain('@brand_name ');
         expect(sql).not.toContain('LOWER(brand');
         expect(params.brand_names).toEqual(['Example Coffee', 'EXAMPLE COFFEE', 'Example-Coffee']);
-        const lookup = (service.runQuery as jest.Mock).mock.calls.find((c) => (c[0] as string).includes('Get filter index'))!;
-        expect(lookup[1]).toMatchObject({ kind: 'brand_name_key', values: ['example coffee'] });
+        const lookup = (service.runQuery as jest.Mock).mock.calls.find((c) => (c[0] as string).includes('Get filter index brands'))!;
+        expect(lookup[1]).toEqual({ country: 'US', brand_key: 'example coffee' });
       });
 
       it("looks up the brand key, so punctuation and accents don't matter", async () => {
@@ -828,7 +841,7 @@ describe('BigQueryService', () => {
         expect(placesCall(service)![1].brand_names).toEqual(["Example's Café"]);
       });
 
-      it('keeps the exact match when the index has no entry for the brand (before the index is rebuilt, or a brand the country lacks)', async () => {
+      it('keeps the exact match when the index holds no brand keys for the country (an index built before them)', async () => {
         const service = indexed({});
         await country(service, { brand_name: 'example coffee' });
         const [sql, params] = placesCall(service)!;
@@ -836,6 +849,61 @@ describe('BigQueryService', () => {
         expect(sql).toContain('brand.names.primary = @brand_name');
         expect(params.brand_name).toBe('example coffee');
         expect(params.brand_names).toBeUndefined();
+      });
+
+      it('answers with nothing, and no places query, when no brand in the country has the name or starts with it', async () => {
+        const service = indexed({ 'brand_name_key:other brand': ['Other Brand'] });
+        expect(await country(service, { brand_name: 'Example Coffee' })).toEqual({ results: [], totalCount: 0 });
+        expect(placesCall(service)).toBeUndefined();
+      });
+
+      it('falls back to the brands whose name starts with the value, and says which', async () => {
+        const service = indexed({ 'brand_name_key:example coffee': ['Example Coffee'], 'brand_name_key:example cola': ['Example Cola'] });
+        const found = await country(service, { brand_name: 'EXAMPLE COFF' });
+        const [sql, params] = placesCall(service)!;
+        expect(sql).toContain('country = @country AND brand_name IN UNNEST(@brand_names)');
+        expect(params.brand_names).toEqual(['Example Coffee']);
+        expect(found.matchedBrands).toEqual(['Example Coffee']);
+      });
+
+      it('takes up to ten brands, biggest first, for a short start of a name', async () => {
+        const index: Record<string, string[]> = {};
+        for (let i = 0; i < 12; i++) {
+          index[`brand_name_key:exa ${i}`] = [`Exa ${i}`];
+          brandPlaces[`brand_name_key:exa ${i}`] = i;
+        }
+        const found = await country(indexed(index), { brand_name: 'exa' });
+        expect(found.matchedBrands).toEqual(['Exa 11', 'Exa 10', 'Exa 9', 'Exa 8', 'Exa 7', 'Exa 6', 'Exa 5', 'Exa 4', 'Exa 3', 'Exa 2']);
+      });
+
+      it('prefers brands where the value is whole words', async () => {
+        const service = indexed({ 'brand_name_key:examplo': ['Examplo'], 'brand_name_key:exa mple': ['Exa Mple'] });
+        brandPlaces['brand_name_key:examplo'] = 500;
+        brandPlaces['brand_name_key:exa mple'] = 5;
+        expect((await country(service, { brand_name: 'exa' })).matchedBrands).toEqual(['Exa Mple']);
+        const second = indexed({ 'brand_name_key:examplo': ['Examplo'] });
+        expect((await country(second, { brand_name: 'exa' })).matchedBrands).toEqual(['Examplo']);
+      });
+
+      it('never widens a whole name that matches', async () => {
+        const service = indexed({ 'brand_name_key:example': ['Example'], 'brand_name_key:example holidays': ['Example Holidays'] });
+        const found = await country(service, { brand_name: 'example' });
+        expect(placesCall(service)![1].brand_names).toEqual(['Example']);
+        expect(found.matchedBrands).toBeUndefined();
+      });
+
+      it('does not guess from fewer than three characters', async () => {
+        const service = indexed({ 'brand_name_key:exa': ['Exa'] });
+        expect(await country(service, { brand_name: 'ex' })).toEqual({ results: [], totalCount: 0 });
+        const lookup = (service.runQuery as jest.Mock).mock.calls.find((c) => (c[0] as string).includes('Get filter index brands'))!;
+        expect(lookup[0]).not.toContain('STARTS_WITH');
+      });
+
+      it('remembers a brand lookup', async () => {
+        const service = indexed({ 'brand_name_key:example coffee': ['Example Coffee'] });
+        await country(service, { brand_name: 'Example Coffee' });
+        await country(service, { brand_name: 'example coffee' });
+        expect((service.runQuery as jest.Mock).mock.calls.filter((c) => (c[0] as string).includes('Get filter index brands'))).toHaveLength(1);
       });
 
       it('turns a Wikidata id into its brand names, and answers with nothing when the country has none', async () => {
@@ -882,8 +950,32 @@ describe('BigQueryService', () => {
         expect(sql).toContain('FROM `proj.overture.place`');
         expect(sql).not.toContain('narrow_');
         expect(sql).not.toContain('brand_name = @brand_name');
+        expect(sql).toContain(`STARTS_WITH(${brandKeySql('brand.names.primary')}, @brand_key)`);
+        expect((service.runQuery as jest.Mock).mock.calls.some((c) => (c[0] as string).includes('Get filter index brands'))).toBe(false);
+      });
+
+      it('around a point, keeps whole-name matches and only otherwise the brands that start with the value', async () => {
+        const service = indexed({});
+        const page = (exact: number, brands: string[]) =>
+          brands.map((b, i) => ({ ...validRow, id: String(i), brand: { names: { primary: b } }, total_count: brands.length, brand_match_rank: exact }));
+        (service.runQuery as jest.Mock).mockResolvedValueOnce({ rows: page(2, ['Example Coffee', 'Example Cola', 'Example Coffee']), statistics: {} });
+        const fallback = await country(service, { brand_name: 'example co', lat: 1, lng: 2 });
+        const [sql] = placesCall(service)!;
+        expect(sql).toContain('MIN(CASE WHEN');
+        expect(sql).toContain('AS brand_match_rank');
+        expect(fallback.matchedBrands).toEqual(['Example Coffee', 'Example Cola']);
+        (service.runQuery as jest.Mock).mockResolvedValueOnce({ rows: page(0, ['Example', 'Example']), statistics: {} });
+        const whole = await country(service, { brand_name: 'example', lat: 1, lng: 2 });
+        expect(whole.matchedBrands).toBeUndefined();
+      });
+
+      it('around a point, a two-character value matches whole names only', async () => {
+        const service = indexed({});
+        await country(service, { brand_name: 'BP', lat: 1, lng: 2 });
+        const [sql, params] = placesCall(service)!;
         expect(sql).toContain(`${brandKeySql('brand.names.primary')} = @brand_key`);
-        expect((service.runQuery as jest.Mock).mock.calls.some((c) => (c[1] as any)?.kind === 'brand_name_key')).toBe(false);
+        expect(sql).not.toContain('STARTS_WITH(');
+        expect(params.brand_key).toBe('bp');
       });
     });
 

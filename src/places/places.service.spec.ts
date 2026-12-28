@@ -14,7 +14,7 @@ const placesKey = (q: GetPlacesDto) =>
   buildCacheKey('get-places', {
     lat: q.lat, lng: q.lng, radius: q.radius, country: q.country,
     min_confidence: q.min_confidence, brand_wikidata: q.brand_wikidata,
-    brand_name: q.brand_name, categories: q.categories, limit: q.limit,
+    brand_name: q.brand_name, brand_match: q.brand_name ? 2 : undefined, categories: q.categories, limit: q.limit,
     name: q.name,
   });
 

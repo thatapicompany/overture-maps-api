@@ -51,6 +51,16 @@ export const PAGINATION_HEADERS = {
   },
 };
 
+/** Sent when brand_name matched no brand's whole name and was taken as the start of brand names. */
+export const BRAND_FILTER_HEADERS = {
+  'X-Matched-Brands': {
+    description:
+      'Sent when no brand\'s whole name matches `brand_name`, so it was taken as the start of brand names (`costa coff` finds Costa Coffee). ' +
+      'The brands used, comma-separated, each URL-encoded: up to 10, biggest first, for a country-level query; the brands in this page for a query around a point.',
+    schema: { type: 'string' },
+  },
+};
+
 /** Sent when a category filter names some categories that don't exist (all unknown is a 400). */
 export const CATEGORY_FILTER_HEADERS = {
   'X-Unknown-Categories': {
