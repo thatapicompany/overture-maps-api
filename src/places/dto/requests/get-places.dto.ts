@@ -65,7 +65,10 @@ export class GetPlacesDto extends GetByLocationDto {
   brand_wikidata?: string;
 
   @ApiPropertyOptional({
-    description: 'Brand name associated with the place.',
+    description:
+      'Brand name associated with the place, matched exactly as Overture stores it, capital letters and punctuation included ' +
+      '("McDonald\'s" matches; "McDonalds" and "mcdonald\'s" do not). Not a keyword search: use categories for kinds of business and name or name_prefix for words in a name. ' +
+      'Look up a brand\'s exact name with GET /places/brands, or filter by brand_wikidata instead.',
     example: 'Starbucks',
   })
   @IsOptional()
