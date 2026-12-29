@@ -385,7 +385,10 @@ export class BigQueryService {
 
   // Maps a public has_contact value to its Overture array column. Contact
   // columns are Parquet-style repeated fields (STRUCT<list ARRAY<..>>), so
-  // presence is ARRAY_LENGTH(col.list) > 0. NULL columns yield NULL (excluded).
+  // presence is at least one element that isn't blank. Overture ships some
+  // places with websites = [''], which a length check counts as a website.
+  // NULL columns have nothing to unnest, so they are excluded. The check reads
+  // the same column as a length check, so it bills the same bytes.
   private static readonly CONTACT_COLUMNS: Record<string, string> = {
     website: 'websites',
     phone: 'phones',
@@ -403,7 +406,7 @@ export class BigQueryService {
     const clauses = fields
       .map((f) => BigQueryService.CONTACT_COLUMNS[f])
       .filter(Boolean)
-      .map((col) => `ARRAY_LENGTH(${prefix}${col}.list) > 0`);
+      .map((col) => `EXISTS(SELECT 1 FROM UNNEST(${prefix}${col}.list) AS contact WHERE TRIM(contact.element) != '')`);
     return clauses.length ? `(${clauses.join(' OR ')})` : null;
   }
 

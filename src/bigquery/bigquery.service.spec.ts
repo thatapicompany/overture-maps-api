@@ -128,7 +128,7 @@ describe('BigQueryService', () => {
       const spy = jest.spyOn(service, 'runQuery');
       await service.getPlacesNearby(10, 20, 500, undefined, undefined, 'GB', undefined, 0.5, 5, undefined, undefined, undefined, 0, ['website']);
       const sql = spy.mock.calls[0][0];
-      expect(sql).toContain('(ARRAY_LENGTH(websites.list) > 0)');
+      expect(sql).toContain("(EXISTS(SELECT 1 FROM UNNEST(websites.list) AS contact WHERE TRIM(contact.element) != ''))");
     });
 
     it('uses OR semantics across multiple has_contact fields', async () => {
@@ -137,7 +137,7 @@ describe('BigQueryService', () => {
       const spy = jest.spyOn(service, 'runQuery');
       await service.getPlacesNearby(10, 20, 500, undefined, undefined, 'GB', undefined, 0.5, 5, undefined, undefined, undefined, 0, ['website', 'social']);
       const sql = spy.mock.calls[0][0];
-      expect(sql).toContain('(ARRAY_LENGTH(websites.list) > 0 OR ARRAY_LENGTH(socials.list) > 0)');
+      expect(sql).toContain("(EXISTS(SELECT 1 FROM UNNEST(websites.list) AS contact WHERE TRIM(contact.element) != '') OR EXISTS(SELECT 1 FROM UNNEST(socials.list) AS contact WHERE TRIM(contact.element) != ''))");
     });
 
     it('adds no contact clause when has_contact is empty or omitted', async () => {
@@ -145,7 +145,17 @@ describe('BigQueryService', () => {
       service.runQuery = jest.fn().mockResolvedValue({ rows: [validRow], statistics: {} });
       const spy = jest.spyOn(service, 'runQuery');
       await service.getPlacesNearby(10, 20, 500, undefined, undefined, 'GB', undefined, 0.5, 5, undefined, undefined, undefined, 0, []);
-      expect(spy.mock.calls[0][0]).not.toContain('ARRAY_LENGTH');
+      expect(spy.mock.calls[0][0]).not.toContain('AS contact');
+    });
+
+    it('does not count a blank value as contact details', async () => {
+      const service = new BigQueryService();
+      service.runQuery = jest.fn().mockResolvedValue({ rows: [validRow], statistics: {} });
+      const spy = jest.spyOn(service, 'runQuery');
+      await service.getPlacesNearby(10, 20, 500, undefined, undefined, 'GB', undefined, 0.5, 5, undefined, undefined, undefined, 0, ['website', 'phone', 'email', 'social']);
+      const sql = spy.mock.calls[0][0];
+      expect(sql).not.toContain('ARRAY_LENGTH(websites.list) > 0');
+      expect(sql.match(/TRIM\(contact\.element\) != ''/g)).toHaveLength(4);
     });
 
     it('adds a case- and accent-insensitive name clause against names.primary and names.common when name is provided', async () => {
