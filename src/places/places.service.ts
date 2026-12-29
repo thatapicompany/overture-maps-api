@@ -64,7 +64,9 @@ export class PlacesService {
         // brand_match: brand_name ignores case and falls back to the start of a
         // brand's name (OTH-379), so results cached under the old exact match
         // must not be served for it.
-        const cacheKey = buildCacheKey('get-places', { lat, lng, radius, country, min_confidence, brand_wikidata, brand_name, brand_match: brand_name ? 2 : undefined, categories, limit, operating_status, taxonomy, has_contact, name, name_prefix, page: page > 0 ? page : undefined });
+        // contact_match: has_contact ignores blank values, so results cached
+        // when a blank website still counted must not be served for it.
+        const cacheKey = buildCacheKey('get-places', { lat, lng, radius, country, min_confidence, brand_wikidata, brand_name, brand_match: brand_name ? 2 : undefined, categories, limit, operating_status, taxonomy, has_contact, contact_match: has_contact?.length ? 2 : undefined, name, name_prefix, page: page > 0 ? page : undefined });
         let cached = await this.cacheService.get<any>(cacheKey);
         // Entries cached before pagination shipped are plain arrays; wrap them
         // so they stay valid until their TTL expires.
