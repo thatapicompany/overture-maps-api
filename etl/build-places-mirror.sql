@@ -10,7 +10,7 @@
 -- needs no query change: just point it at the mirror with
 --   PLACE_TABLE=overture-maps-api.overture.place
 --
--- Rebuild MONTHLY, after each Overture release (see .github/workflows/
+-- Rebuilt after each Overture release (data-refresh.yml calls .github/workflows/
 -- places-mirror.yml). The rebuild scans the source once (~45GB, ~US$0.30) —
 -- negligible next to the per-request savings (a 25km radius query should drop
 -- from ~45GB to a few hundred MB or less).

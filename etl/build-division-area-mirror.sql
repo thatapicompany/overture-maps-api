@@ -14,7 +14,7 @@
 -- after each Overture release), getDivisionById() falls back to the public
 -- table, so a lagging mirror never turns into a 404.
 --
--- Rebuild MONTHLY (.github/workflows/division-area-mirror.yml). One ~9.7 GB
+-- Rebuilt after each Overture release (.github/workflows/data-refresh.yml). One ~9.7 GB
 -- scan (~A$0.08); storage ~US$0.20/month.
 
 CREATE SCHEMA IF NOT EXISTS `overture-maps-api.overture`

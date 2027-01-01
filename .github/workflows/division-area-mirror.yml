@@ -2,7 +2,7 @@ name: Rebuild Division Area Mirror (clustered by id)
 
 # Rebuilds the id-clustered mirror of the Overture division_area table
 # (etl/build-division-area-mirror.sql) so GET /divisions/:id reads a block or
-# two instead of scanning ~9.7GB. Runs monthly after the place mirrors.
+# two instead of scanning ~9.7GB. Called by data-refresh.yml on a new release.
 # Idempotent (CREATE OR REPLACE). Point the API at it with
 # DIVISION_AREA_TABLE=overture-maps-api.overture.division_area.
 #
@@ -10,8 +10,7 @@ name: Rebuild Division Area Mirror (clustered by id)
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '30 5 25 * *' # 25th of each month, 05:30 UTC, after the place mirrors
+  workflow_call: # from data-refresh.yml, when a new Overture release lands
 
 jobs:
   build-division-area-mirror:

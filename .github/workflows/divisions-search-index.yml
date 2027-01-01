@@ -8,6 +8,7 @@ name: Rebuild Divisions Search Index
 
 on:
   workflow_dispatch: # Allows manual trigger from GitHub UI
+  workflow_call: # from data-refresh.yml, when a new Overture release lands
   schedule:
     - cron: '0 4 * * 1' # Mondays 04:00 UTC
 

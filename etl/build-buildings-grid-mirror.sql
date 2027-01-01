@@ -36,7 +36,7 @@
 -- Point the API at it with
 --   BUILDING_GRID_TABLE=overture-maps-api.overture.building_by_cell
 -- The staging table expires on its own if a run stops part way.
--- Rebuild MONTHLY after each Overture release
+-- Rebuilt by data-refresh.yml after each Overture release
 -- (.github/workflows/buildings-mirror.yml). It reads the public table once and
 -- the staging copy once, about 1.6 TiB in all, and takes around 20 minutes.
 -- With BUILDING_GRID_TABLE set the geometry-only mirror is not read at all.

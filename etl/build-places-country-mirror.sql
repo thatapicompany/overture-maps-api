@@ -30,7 +30,7 @@
 --
 -- Point the API at it with
 --   PLACE_COUNTRY_TABLE=overture-maps-api.overture.place_by_country
--- Rebuild MONTHLY, after `overture.place` (see .github/workflows/
+-- Rebuilt after `overture.place` (data-refresh.yml calls .github/workflows/
 -- places-country-mirror.yml). Reads the geometry mirror, not the public table,
 -- so the two stay in step and the rebuild is one ~45 GiB scan (~A$0.38).
 -- Storage is ~45 GiB more, about US$1/month.
