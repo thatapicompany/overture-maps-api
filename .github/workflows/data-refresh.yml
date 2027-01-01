@@ -1,0 +1,111 @@
+name: Refresh Data From New Overture Release
+
+# Every day, checks whether Google's public copy of Overture holds a complete
+# release that the API does not serve yet, and only then rebuilds the API's
+# tables from it (etl/data-release.ts). The check reads metadata only.
+#
+# A release whose columns differ from etl/bq-schema-snapshot.json is not
+# rebuilt: the job fails, and the API keeps serving the current release until
+# the change is reviewed and the snapshot refreshed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild everything, even if nothing is new
+        type: boolean
+        default: false
+  schedule:
+    - cron: '30 3 * * *' # daily, 03:30 UTC
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      any: ${{ steps.decide.outputs.any }}
+      places: ${{ steps.decide.outputs.places }}
+      derived: ${{ steps.decide.outputs.derived }}
+      buildings: ${{ steps.decide.outputs.buildings }}
+      divisions: ${{ steps.decide.outputs.divisions }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci
+      - uses: google-github-actions/auth@v3
+        with:
+          credentials_json: '${{ secrets.GOOGLE_APPLICATION_CREDENTIALS }}'
+      - name: Is there a release to rebuild from?
+        id: decide
+        env:
+          BIGQUERY_PROJECT_ID: ${{ secrets.BIGQUERY_PROJECT_ID }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+        run: npm run etl:data-release -- $FORCE
+      - name: Its columns are the ones the API expects
+        if: steps.decide.outputs.any == 'true'
+        run: npm run etl:check-bq-schema-drift
+
+  places:
+    needs: check
+    if: needs.check.outputs.places == 'true'
+    uses: ./.github/workflows/places-mirror.yml
+    secrets: inherit
+
+  # The country, brand and name tables are built from the place mirror.
+  places-derived:
+    needs: [check, places]
+    if: "!cancelled() && needs.check.result == 'success' && needs.check.outputs.derived == 'true' && (needs.places.result == 'success' || needs.places.result == 'skipped')"
+    uses: ./.github/workflows/places-country-mirror.yml
+    secrets: inherit
+
+  buildings:
+    needs: check
+    if: needs.check.outputs.buildings == 'true'
+    uses: ./.github/workflows/buildings-mirror.yml
+    secrets: inherit
+
+  divisions:
+    needs: check
+    if: needs.check.outputs.divisions == 'true'
+    uses: ./.github/workflows/division-area-mirror.yml
+    secrets: inherit
+
+  divisions-index:
+    needs: check
+    if: needs.check.outputs.divisions == 'true'
+    uses: ./.github/workflows/divisions-search-index.yml
+    secrets: inherit
+
+  brands:
+    needs: check
+    if: needs.check.outputs.places == 'true'
+    uses: ./.github/workflows/brands-enrichment.yml
+    secrets: inherit
+
+  verify:
+    needs: [check, places, places-derived, buildings, divisions]
+    if: always() && needs.check.outputs.any == 'true' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: 'npm'
+      - run: npm ci
+      - uses: google-github-actions/auth@v3
+        with:
+          credentials_json: '${{ secrets.GOOGLE_APPLICATION_CREDENTIALS }}'
+      - name: Our tables match Google's
+        env:
+          BIGQUERY_PROJECT_ID: ${{ secrets.BIGQUERY_PROJECT_ID }}
+        run: npm run etl:data-release -- --verify

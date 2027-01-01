@@ -2,17 +2,16 @@ name: Rebuild Places Country Mirror (clustered by country)
 
 # Rebuilds the country-clustered mirror of the Overture place table
 # (etl/build-places-country-mirror.sql) so country-level /places queries read
-# one country's slice instead of scanning ~45GB each. Runs monthly, one hour
-# after the geometry mirror it is built from (places-mirror.yml, 04:00 UTC on
-# the 25th). Idempotent (CREATE OR REPLACE). Point the API at it with
+# one country's slice instead of scanning ~45GB each. Called by
+# data-refresh.yml straight after the geometry mirror it is built from
+# (places-mirror.yml). Idempotent (CREATE OR REPLACE). Point the API at it with
 # PLACE_COUNTRY_TABLE=overture-maps-api.overture.place_by_country.
 #
 # Uses the same service account and secrets as places-mirror.yml.
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 5 25 * *' # 25th of each month, 05:00 UTC, after places-mirror
+  workflow_call: # from data-refresh.yml, when a new Overture release lands
 
 jobs:
   build-country-mirror:

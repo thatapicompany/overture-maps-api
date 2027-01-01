@@ -3,7 +3,7 @@ name: Rebuild Buildings Mirror (grid-partitioned)
 # Rebuilds the grid-partitioned mirror of the Overture building table
 # (etl/build-buildings-grid-mirror.sql) so /buildings and /places/buildings
 # read only the grid cells a search touches instead of a gigabyte or more of
-# the table. Runs monthly after Overture's release. The finished table
+# the table. Called by data-refresh.yml on a new release. The finished table
 # replaces the live one in one step. Point the API at it with
 # BUILDING_GRID_TABLE=overture-maps-api.overture.building_by_cell.
 #
@@ -13,8 +13,7 @@ name: Rebuild Buildings Mirror (grid-partitioned)
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '30 4 25 * *' # 25th of each month, 04:30 UTC (after the places mirror rebuild)
+  workflow_call: # from data-refresh.yml, when a new Overture release lands
 
 jobs:
   build-mirror:

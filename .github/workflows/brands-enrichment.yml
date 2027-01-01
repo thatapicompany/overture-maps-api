@@ -1,15 +1,14 @@
 name: Rebuild Brands Enrichment Artifact
 
 # Rebuilds the Wikidata brand-enrichment artifact in GCS (see
-# etl/build-brands-enrichment.ts). Runs monthly after Overture's mid-month
+# etl/build-brands-enrichment.ts). Called by data-refresh.yml on a new
 # release so newly added brand QIDs are picked up; re-runs are idempotent and
 # cheap (~3k-row BigQuery scan + ~21 SPARQL queries). The API refreshes its
 # in-memory copy within a day of the artifact changing.
 
 on:
-  workflow_dispatch: # Allows manual trigger from GitHub UI
-  schedule:
-    - cron: '0 3 25 * *' # 25th of each month, 03:00 UTC
+  workflow_dispatch:
+  workflow_call: # from data-refresh.yml, when a new Overture release lands
 
 jobs:
   build-artifact:

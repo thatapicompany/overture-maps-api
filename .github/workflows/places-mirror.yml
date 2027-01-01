@@ -2,7 +2,8 @@ name: Rebuild Places Mirror (clustered)
 
 # Rebuilds the geometry-clustered mirror of the Overture place table
 # (etl/build-places-mirror.sql) so /places radius queries prune spatially
-# instead of scanning ~45GB each. Runs monthly after Overture's release.
+# instead of scanning ~45GB each. Called by data-refresh.yml when a new
+# Overture release lands.
 # Idempotent (CREATE OR REPLACE). Point the API at it with
 # PLACE_TABLE=overture-maps-api.overture.place once the first build succeeds.
 #
@@ -12,8 +13,7 @@ name: Rebuild Places Mirror (clustered)
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 4 25 * *' # 25th of each month, 04:00 UTC (after Overture release)
+  workflow_call: # from data-refresh.yml, when a new Overture release lands
 
 jobs:
   build-mirror:
